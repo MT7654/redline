@@ -1,0 +1,98 @@
+import { cleanPilotTranscript } from './copilot';
+import type { PilotAction, VoiceSnapshot } from './voice';
+
+export type IntentResult = {actions:PilotAction[]; feedback?:string; source?:string;correctedText?:string};
+export type IntentHooks = {
+  quickActions?:(text:string)=>PilotAction[];
+  resolveIntent?:(text:string,context:VoiceSnapshot)=>Promise<IntentResult>;
+  feedback?:(message:string)=>void;
+};
+type Hooks = IntentHooks & {
+  snapshot:()=>VoiceSnapshot;
+  heard:(text:string)=>void;
+  command:(actions:PilotAction[],callId:string,snapshot:VoiceSnapshot)=>unknown;
+};
+export type SpeechTurn = {
+  snapshot:VoiceSnapshot; onset:number; end:number; transcript:string;
+  partial?:string; changedAt?:number; early?:PilotAction[]; complete?:boolean;
+};
+const rapidPhrase = /^(?:status|systems check|shield(?:s)? up|raise (?:my |the )?shields?|full boost|full throttle|slow down|hover|brake|pause|(?:chase|follow) comet|lock (?:on ?to|on) comet)(?:[.!])?$/i;
+const controls = (actions:PilotAction[]|undefined) => actions?.length && actions.length<=3 && actions.every(a=>a && a.verb!=='unknown') ? actions : [];
+function sameCommand(a:PilotAction,b:PilotAction) { return a.verb===b.verb && a.arg===b.arg; }
+
+// Scope all dispatches to the captured utterance and connection. Slow intent resolution can
+// overlap the next transcription, while commands still reach the simulation in spoken order.
+export class SpokenIntents {
+  private ordered:Promise<void> = Promise.resolve();
+  private pending=0;
+  private activePartial?:{item:string;turn:SpeechTurn};
+  private finished=new Set<string>();
+  constructor(private hooks:Hooks,private connected:()=>boolean){}
+  private applicable(turn:SpeechTurn) {
+    return this.connected() && this.hooks.snapshot().roundId===turn.snapshot.roundId;
+  }
+  private dispatch(item:string,turn:SpeechTurn,actions:PilotAction[],route:string,source:string,intentMs=0,feedback?:string,correctedText?:string) {
+    if(!this.applicable(turn))return;
+    const start=performance.now();
+    const result=actions.length?this.hooks.command(actions,'inworld:'+item+':'+route,turn.snapshot):{ok:false,reason:feedback || 'Which flight control?'};
+    if(!actions.length)this.hooks.feedback?.(feedback || 'Which flight control?');
+    window.dispatchEvent(new CustomEvent('redline-pilot',{detail:{
+      itemId:item,route,source,transcript:turn.transcript,correctedText,actions,result,intentMs,
+      providerMs:Math.max(0,Math.round(start-turn.end)),dispatchMs:performance.now()-start,
+    }}));
+  }
+  partial(item:string,turn:SpeechTurn,delta:string) {
+    if(this.finished.has(item) || turn.early || !delta)return;
+    // Inworld emits a revised hypothesis (e.g. "Stay tuned." followed by "Status.").
+    if(delta===turn.partial)return;
+    turn.partial=delta;turn.changedAt=performance.now();
+    if(this.applicable(turn))this.hooks.heard(cleanPilotTranscript(delta,turn.onset));
+    this.activePartial={item,turn};
+  }
+  onLocalSilence() {
+    const candidate=this.activePartial;
+    if(!candidate || this.pending || !this.hooks.quickActions)return;
+    const {item,turn}=candidate;
+    if(turn.early || turn.complete || performance.now()-(turn.changedAt??Infinity)<100 || !this.applicable(turn))return;
+    const text=cleanPilotTranscript(turn.partial||'',turn.onset);
+    if(!rapidPhrase.test(text))return;
+    const actions=controls(this.hooks.quickActions(text));
+    if(actions.length!==1)return;
+    turn.transcript=text;turn.early=actions;
+    this.activePartial=undefined;
+    window.dispatchEvent(new CustomEvent('redline-voice-timing',{detail:{event:'stable_partial',itemId:item,at:performance.now()}}));
+    this.dispatch(item,turn,actions,'quick-stream','inworld-stt-quick');
+  }
+  final(item:string,turn:SpeechTurn,text:string) {
+    if(this.finished.has(item))return;
+    this.finished.add(item);
+    if(this.finished.size>256)this.finished.delete(this.finished.values().next().value!);
+    if(this.activePartial?.item===item)this.activePartial=undefined;
+    turn.complete=true;
+    turn.transcript=cleanPilotTranscript(text,turn.onset);
+    if(!turn.transcript || !this.applicable(turn))return;
+    this.hooks.heard(turn.transcript);
+    const start=performance.now();
+    const quick=controls(this.hooks.quickActions?.(turn.transcript));
+    const apply=(intent:IntentResult,route:string) => {
+      if(!this.applicable(turn))return;
+      let actions=intent.actions;
+      if(turn.early){
+        // Completed speech may append a second instruction. Never repeat the first.
+        if(!actions.length || !sameCommand(turn.early[0],actions[0]))return;
+        actions=actions.slice(1);
+        if(!actions.length)return;
+      }
+      if(intent.correctedText)this.hooks.heard(turn.transcript+' → '+intent.correctedText);
+      this.dispatch(item,turn,actions,intent.source==='phonetic'?'similarity-final':route,intent.source??'inworld-stt-interpreted',
+        Math.round(performance.now()-start),intent.feedback,intent.correctedText);
+    };
+    if(quick.length && !this.pending){apply({actions:quick,source:'inworld-stt-quick'},'quick-final');return;}
+    const intent = quick.length? Promise.resolve({actions:quick,source:'inworld-stt-quick'})
+      :this.hooks.resolveIntent!(turn.transcript,turn.snapshot)
+        .catch(()=>({actions:[],feedback:'unavailable',source:'unavailable'}));
+    ++this.pending;
+    this.ordered=this.ordered.then(async()=>apply(await intent,quick.length?'quick-final':'interpreted'))
+      .finally(()=>{--this.pending;});
+  }
+}

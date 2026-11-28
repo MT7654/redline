@@ -1,0 +1,14 @@
+import {readFile,rename} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+const req=createRequire(import.meta.url),d=process.argv[2],master=path.join(d,'uncut-round.mp4');
+const offsets=JSON.parse(await readFile(path.join(d,'audio-sync.json'),'utf8')).rows;
+const values=offsets.map(o=>o.clockOffsetMs).sort((a,b)=>a-b);
+const delayMs=-Math.round((values[Math.floor((values.length-1)/2)]+values[Math.floor(values.length/2)])/2);
+if(offsets.some(o=>o.waveformCorrelation<.8)||values.at(-1)-values[0]>35||delayMs<15||delayMs>200)throw Error('No consistent audio lead to correct');
+const duration=spawnSync(req('ffprobe-static').path,['-v','error','-select_streams','v:0','-show_entries','stream=duration','-of','default=nw=1:nk=1',master],{encoding:'utf8'}).stdout.trim();
+const candidate=path.join(d,'aligning.mp4');
+const result=spawnSync(req('ffmpeg-static'),['-v','error','-y','-i',master,'-map','0:v','-map','0:a','-c:v','copy','-af','adelay='+delayMs+':all=1,apad','-t',duration,'-c:a','aac','-b:a','160k','-movflags','+faststart',candidate],{windowsHide:true,encoding:'utf8'});
+if(result.status!==0)throw Error(result.stderr);
+await rename(candidate,master);console.log('Added '+delayMs+' ms at audio start, preserving every video frame.');

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
+import {createServer} from 'vite';
+
+// Real client logic, simulated transcription event delivery and delayed interpretation.
+const server=await createServer({configFile:false,server:{middlewareMode:true,watch:null},appType:'custom'});
+try{
+  const {SpokenIntents}=await server.ssrLoadModule('/src/spoken-intents.ts');
+  const {quickPilotActions}=await server.ssrLoadModule('/src/intent.ts');
+  const {confirmationCues,Copilot,cleanPilotTranscript}=await server.ssrLoadModule('/src/copilot.ts');
+  const clips=JSON.parse(await readFile('src/copilot-clips.json','utf8'));
+  globalThis.window=new EventTarget();
+  let state={roundId:1,selected:'comet',lastSpeaker:'comet'},connected=true;
+  const events=[],calls=[],resolvers=[],notifications=[];
+  window.addEventListener('redline-pilot',e=>events.push(e.detail));
+  const turns=new SpokenIntents({snapshot:()=>state,quickActions:quickPilotActions,
+    resolveIntent:()=>new Promise(ok=>resolvers.push(ok)),heard:()=>{},
+    command:(actions,id,snapshot)=>{calls.push({actions,id,snapshot});return {ok:true}},
+    feedback:text=>notifications.push(text),
+  },()=>connected);
+  const turn=()=>({snapshot:{...state},onset:performance.now(),end:performance.now(),transcript:''});
+  const shield=turn();
+  turns.partial('s',shield,'Shield');turns.onLocalSilence();assert.equal(calls.length,0);
+  turns.partial('s',shield,'Shield up.');await delay(165);turns.onLocalSilence();
+  assert.deepEqual(calls.at(-1).actions,[{verb:'shield'}]);
+  turns.final('s',shield,'Shield up, then bank left.');
+  assert.deepEqual(calls.at(-1).actions,[{verb:'bank',arg:'left'}]);
+  turns.final('s',shield,'Shield up, then bank left.');assert.equal(calls.length,2);
+  const fire=turn();turns.partial('f',fire,'Fire pulse');await delay(165);turns.onLocalSilence();assert.equal(calls.length,2);
+  turns.final('f',fire,'Fire Pulse.');assert.equal(calls.length,3);
+  const noncanonical=turn();turns.final('n',noncanonical,'Put a ring around the whole formation');
+  turns.final('b',turn(),'Brake.');assert.equal(calls.length,3);
+  resolvers.shift()({actions:[{verb:'lock',arg:'all'}],source:'openai'});await delay(1);
+  assert.deepEqual(calls.slice(3).map(c=>c.actions[0].verb),['lock','brake']);
+  turns.final('t',turn(),'Do not bank.');resolvers.shift()({actions:[],feedback:'hold',source:'openai'});await delay(1);
+  assert.deepEqual(notifications,['hold']);assert.equal(calls.length,5);
+  const stale=turn();turns.final('a',stale,'Get the trace from his beacon.');state={...state,roundId:2};
+  resolvers.shift()({actions:[{verb:'lock',arg:'comet'}],source:'openai'});await delay(1);assert.equal(calls.length,5);
+  turns.final('x',turn(),'Pick one.');assert.equal(calls.length,5);
+  turns.final('y',turn(),'Follow his heat trail.');connected=false;
+  resolvers.shift()({actions:[{verb:'follow',arg:'comet'}],source:'openai'});await delay(1);assert.equal(calls.length,5);
+  assert.deepEqual(confirmationCues([{verb:'fire'}],{ok:false,results:[{ok:false,message:'Lock a target first'}]}),['noTarget']);
+  assert.deepEqual(confirmationCues([{verb:'fire'},{verb:'fire'}],{ok:true,results:[{ok:true,message:'Echo away'},{ok:true,message:'Pulse queued for the Echo return'}]}),['echo']);
+  assert.deepEqual(confirmationCues([{verb:'status'}],{ok:true,results:[{ok:true,message:'split · 1/2 tags · hull 3'}]}),['hull3','tags1']);
+  let scheduled;
+  const connect=()=>{},disconnect=()=>{},sources=[];
+  const ctx={currentTime:0,decodeAudioData:async()=>({}),createBiquadFilter:()=>({type:'',frequency:{value:0},connect,disconnect}),
+    createBufferSource:()=>{const source={connect,disconnect,start:(when,offset,duration)=>scheduled={when,offset,duration},stop:()=>queueMicrotask(()=>source.onended())};sources.push(source);return source}};
+  const copilot=new Copilot(ctx,{},()=>{});copilot.buffer={};
+  const spoken=[];window.addEventListener('redline-copilot',e=>spoken.push(e.detail.event));
+  copilot.feedback('hold');assert.equal(scheduled.offset,clips.hold.offset);assert.equal(scheduled.duration,clips.hold.duration);
+  const heard=cleanPilotTranscript('Holding current settings. Fire Pulse.',performance.now());
+  assert.equal(heard,'Fire Pulse.');
+  copilot.interrupt();await delay(1);assert.deepEqual(spoken,['start','interrupted']);
+  console.log('Passed streaming/final deduplication, protected fire, ordered semantic/quick controls, ambiguity, stale round, disconnected session, no-target rejection, queued Pulse, spoken status, barge-in and real clip metadata checks.');
+}finally{await server.close();}

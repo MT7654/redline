@@ -1,0 +1,7 @@
+/.env
+/.env.*
+!/.env.example
+/.sites-release/
+/redline-sites.tar.gz
+/node_modules/
+/dist/

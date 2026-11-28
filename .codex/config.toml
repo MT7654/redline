@@ -1,0 +1,3 @@
+[mcp_servers.inworld]
+command = "node"
+args = ["scripts/inworld-mcp.mjs"]

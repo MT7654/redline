@@ -1,0 +1,142 @@
+import './style.css';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {Arena,type ArenaEffect} from './arena';
+import {SuitAudio} from './audio';
+import {Game,speedLevels,type Action,type Snapshot,type Target} from './game';
+import {PilotVoice} from './voice';
+import {quickPilotActions,resolvePilotIntent} from './intent';
+
+const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
+const game=new Game(), sound=new SuitAudio();
+const motion=el<HTMLInputElement>('reduced-motion'), low=el<HTMLInputElement>('quality');
+motion.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let arena:Arena|undefined, sceneReady=false;
+async function assembleArena(){
+  const loader=new GLTFLoader();
+  const [comet,gauntlet,gantry]=await Promise.all(['comet','gauntlet','dock-gantry'].map(name=>
+    loader.loadAsync('/models/'+name+'.glb').then(asset=>asset.scene).catch(()=>undefined)));
+  try{
+    const cockpit=new Arena(el<HTMLCanvasElement>('arena'),comet,gauntlet,gantry);
+    await cockpit.prepareFlight().catch(()=>{});arena=cockpit;
+  }
+  catch{el('alert').textContent='WebGL unavailable. Enable hardware acceleration.'}
+}
+const cockpitReady=assembleArena();
+const display=(id:string,text:string)=>{const node=el(id);if(node.textContent!==text)node.textContent=text};
+let currentCue='';
+window.addEventListener('redline-copilot',event=>{
+  const cue=(event as CustomEvent<{playbackId:string,text:string,event:string}>).detail;
+  if(cue.event==='start'){
+    currentCue=cue.playbackId;display('copilot','VECTOR   /   '+cue.text);el('captions').classList.add('vector-speaking');
+  }else if(cue.playbackId===currentCue){
+    currentCue='';display('copilot','');el('captions').classList.remove('vector-speaking');
+  }
+});
+let radioEnd=0,captionEnd=0,wasLive=false,pausedForMic=false;
+const lines={launch:'First flight?',split:'Pick one.',win:'Okay. Second flight?'};
+game.onEvent=(event,target)=>{
+  window.dispatchEvent(new CustomEvent('redline-event',{detail:{event,clock:game.clock,roundId:game.roundId}}));
+  if(event.startsWith('radio-')){
+    const line=event.slice(6) as keyof typeof lines;
+    sound.radio(line,()=>{game.lastSpeaker='comet';display('radio','COMET   /   “'+lines[line]+'”');radioEnd=performance.now()+2300});return;
+  }
+  if(['pulse','hit','brake','echo','shield','save','damage','win','miss'].includes(event))
+    arena?.effect(event as ArenaEffect,target==='decoy1'?1:target==='decoy2'?2:0);
+  sound.cue(event);
+  if(event==='warning')sound.speakFeedback('incoming');
+  if(event==='queued-pulse')sound.speakFeedback('pulse');
+  if(event==='restart'){sound.interruptRadio();display('radio','');display('heard','');display('status','')}
+  const info:Record<string,string>={hit:'CONTACT  /  TAG '+game.tags+' OF 2',miss:'No tag',save:'Shield absorbed impact',damage:'Hull struck',reveal:'Real Comet exposed'};
+  if(info[event]){display('status',info[event]);captionEnd=performance.now()+2600}
+};
+function dispatch(actions:Action[],id:string,context:Snapshot){
+  const response=game.commands(actions,id,context);
+  if(context.roundId===game.roundId||(actions[0]?.verb==='restart'&&response.ok))sound.confirm(actions,response,game.phase);
+  display('status',response.reason??response.results?.map(r=>r.message).join('  /  ')??'');
+  captionEnd=performance.now()+2800;return response;
+}
+const button=el<HTMLButtonElement>('listen');
+const names:Target[]=['comet','decoy1','decoy2'];
+function pilotSnapshot():Snapshot{
+  const state=game.snapshot();
+  const byPosition=state.targets?.filter(target=>arena?.targets[names.indexOf(target)]?.visible)
+    .sort((a,b)=>arena!.targets[names.indexOf(a)].x-arena!.targets[names.indexOf(b)].x);
+  return {...state,leftmost:byPosition?.[0],rightmost:byPosition?.at(-1)};
+}
+function feedback(id:string){
+  const messages:Record<string,string>={clarify:'Which action or contact did you mean?',unsupported:'The suit cannot perform that manoeuvre.',
+    unavailable:'Pilot interpreter offline. Basic flight controls are available.',hold:'Holding. No controls changed.',
+    too_many:'Give me up to three actions at a time.'};
+  display('status',messages[id]??messages.clarify);captionEnd=performance.now()+3300;sound.speakFeedback(id);
+}
+const voice=new PilotVoice({snapshot:pilotSnapshot,command:dispatch,heard:text=>display('heard','“'+text+'”'),
+  quickActions:quickPilotActions,resolveIntent:(text,context)=>resolvePilotIntent(text,game,context),feedback,
+  speech:active=>{if(active){sound.interruptSpeech();display('radio','')}},
+  status:(state,message)=>{
+    display('voice-state',state==='live'?(message.toLowerCase().includes('local controls')?'MIC · INWORLD STT':'MIC LIVE'):state.toUpperCase());
+    el('visor').classList.toggle('live',state==='live');display('mic-detail',message);
+    button.disabled=state==='connecting';display('listen-label',state==='live'?'Vector is listening':state==='connecting'?'Connecting…':'Reconnect microphone');
+    if(state==='offline'){if(wasLive&&game.phase!=='hangar'){pausedForMic=true;game.paused=true}if(game.phase!=='hangar')el('reconnect').hidden=false;display('status',message);captionEnd=Infinity}
+    if(state==='live'){if(pausedForMic){game.paused=false;pausedForMic=false}else if(!wasLive&&game.phase==='hangar')sound.speakFeedback('ready');el('reconnect').hidden=true;wasLive=true;captionEnd=0}
+  }});
+let connecting=false;
+async function connect(){
+  if(connecting)return;
+  connecting=true;button.disabled=true;display('listen-label','Connecting…');
+  try{await Promise.all([sound.start(),cockpitReady]);await voice.connect()}
+  catch{display('mic-detail','Audio setup failed. Check playback and retry.');display('listen-label','Reconnect microphone')}
+  finally{connecting=false;button.disabled=false}
+}
+button.onclick=()=>{if(!el('visor').classList.contains('live'))void connect()};
+const reconnect=document.createElement('button');reconnect.id='reconnect';reconnect.className='reconnect';reconnect.textContent='Reconnect microphone';reconnect.hidden=true;reconnect.onclick=()=>void connect();el('visor').append(reconnect);
+el('dev-toggle').onclick=()=>{const f=el('command');f.hidden=!f.hidden;el('dev-toggle').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden){void sound.start().catch(()=>display('status','Radio audio unavailable'));el('pilot-input').focus()}};
+el('command').onsubmit=async e=>{
+  e.preventDefault();const input=el<HTMLInputElement>('pilot-input'),value=input.value.trim();if(!value)return;
+  const context=pilotSnapshot();input.value='';await sound.start();display('heard','DEV   /   '+value);
+  const intent=await resolvePilotIntent(value,game,context);if(context.roundId!==game.roundId)return;
+  if(intent.correctedText)display('heard','DEV   /   '+value+' → '+intent.correctedText);
+  if(intent.actions.length)dispatch(intent.actions,crypto.randomUUID(),context);else feedback(intent.feedback??'clarify');
+};
+el('settings-btn').onclick=()=>el('settings').hidden=!el('settings').hidden;el('close-settings').onclick=()=>el('settings').hidden=true;
+for(const [bus,value] of Object.entries({engine:.6,impact:.75,radio:.92,voice:.8})){
+  const label=document.createElement('label');label.textContent=bus[0].toUpperCase()+bus.slice(1);
+  const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='1';slider.step='.05';slider.value=String(value);slider.oninput=()=>sound.setVolume(bus as 'engine'|'impact'|'radio'|'voice',+slider.value);label.append(slider);el('levels').append(label);
+}
+const labels=Array.from({length:3},()=>{const div=document.createElement('div');div.className='target';div.append(document.createElement('b'));el('targets').append(div);return div});
+
+function draw(dt:number){
+  const p=game.phase,hangar=p==='hangar',result=p==='won'||p==='lost';
+  const state={phase:p,speed:game.speed,lane:game.lane,bank:game.bank,heading:game.heading,
+    following:!!game.following,followedIndex:game.following?names.indexOf(game.following):-1,elapsed:game.elapsed,
+    targets:game.targets,exposed:game.exposedUntil>game.clock,shieldActive:game.shieldUntil>game.clock,
+    warning:game.warning,reducedMotion:motion.checked,lowQuality:low.checked};
+  arena?.render(state,game.paused?0:dt);
+  if(arena&&!sceneReady){sceneReady=true;el('visor').dataset.scene='ready'}
+  labels.forEach((node,i)=>{
+    const t=arena?.targets[i],active=game.targets.includes(names[i] as 'comet');
+    node.hidden=hangar||result||p==='ending'||!t||!active||(i>0&&game.exposedUntil>game.clock);
+    if(node.hidden||!t)return;
+    node.style.left=(Math.max(.07,Math.min(.93,t.x))*100)+'%';node.style.top=(Math.max(.14,Math.min(.85,t.y))*100)+'%';
+    const arrow=t.visible?'':({left:'◂ ',right:'▸ ',up:'▴ ',down:'▾ '}[t.direction]??'');
+    node.classList.toggle('locked',game.locked.includes(names[i]));node.classList.toggle('primary-contact',game.selected===names[i]);
+    const contact=game.phase==='split'&&game.exposedUntil<=game.clock?'CONTACT 0'+(i+1):'COMET';
+    node.firstChild!.textContent=arrow+contact+(game.locked.length>1&&game.selected===names[i]?' · PRIMARY':'');
+  });
+  sound.speed(game.paused?0:speedLevels.indexOf(game.speed));
+  el('visor').dataset.phase=p;el('intro').hidden=!hangar;el('result').hidden=!result;
+  display('phase',game.paused?'FLIGHT PAUSED':({hangar:'LAUNCH BAY',launch:'LAUNCH',pursuit:'PURSUIT',split:'HOLOGRAM SPLIT',ending:'EJECTION',won:'ROUND COMPLETE',lost:'ROUND COMPLETE'})[p]);
+  const left=Math.max(0,Math.ceil(90-game.elapsed));display('timer',(left>=60?'01':'00')+':'+String(left%60).padStart(2,'0'));display('hull','HULL '+'▰'.repeat(game.hull)+'▱'.repeat(3-game.hull));
+  display('throttle',game.speed.toUpperCase());el('bars').style.width=(8+speedLevels.indexOf(game.speed)*8)+'px';display('weapon',game.weapon.toUpperCase());
+  const cd=(game.weapon==='echo'?game.echoReady:game.pulseReady)-game.clock;display('charge',cd>0?cd.toFixed(1)+' S':'READY');
+  display('system',hangar?'SUIT ONLINE':game.tags+' / 2 TAGS');
+  display('hints',game.paused?'Resume when ready':hangar?'Tell Vector when to launch':result?'Request another flight':game.guidance());
+  if(arena)display('alert',game.shieldUntil>game.clock?'SHIELD ACTIVE':game.warning?'⚠  RING IMPACT  /  '+Math.max(0,game.nextImpact-game.elapsed).toFixed(1)+' S':game.exposedUntil>game.clock?'EXPOSED  /  '+(game.exposedUntil-game.clock).toFixed(1)+' S':'');
+  if(result){display('outcome',p==='won'?'Comet tagged.':'Flight ended.');display('score',game.tags+'/2 tags   ·   '+game.elapsed.toFixed(1)+'s   ·   '+game.shieldSaves+' shield saves')}
+  if(performance.now()>radioEnd)display('radio','');if(performance.now()>captionEnd)display('status','');
+}
+Object.defineProperty(window,'redline',{value:Object.freeze({get sceneReady(){return sceneReady},get captureStream(){return sound.captureStream},snapshot:()=>({...game.snapshot(),phase:game.phase,tags:game.tags,hull:game.hull,speed:game.speed,elapsed:game.elapsed,clock:game.clock,paused:game.paused,following:game.following,shieldSaves:game.shieldSaves,event:game.event,lastEventTime:game.lastEventTime,warning:game.warning,exposedUntil:game.exposedUntil,targets:[...game.targets]})})});
+let last=performance.now(),carry=0;
+function frame(now:number){const dt=Math.max(0,Math.min(.35,(now-last)/1000));last=now;carry+=dt;while(carry>=1/60){game.tick(1/60);carry-=1/60}draw(dt);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+

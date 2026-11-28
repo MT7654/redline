@@ -1,0 +1,68 @@
+import type {Action, Game, Snapshot} from './game';
+import {repairPilotSpeech} from './speech-match';
+
+export type PilotIntent = {actions:Action[],feedback?:string,source?:'openai'|'scope'|'local'|'phonetic'|'unavailable',correctedText?:string};
+const immediate: [RegExp,Action][] = [
+  [/^(?:blast ?off|blasted off|take ?off|lift ?off|launch(?: the suit)?)$/, {verb:'launch'}],
+  [/^(?:boost|full (?:boost|speed|throttle)|maximum speed|speed up)$/, {verb:'speed',arg:'boost'}],
+  [/^(?:brake|back off|slow down|ease off(?: the throttle)?|let (?:him|comet) (?:pass|fly (?:past|by)|go by))$/, {verb:'brake'}],
+  [/^(?:hover|idle)$/, {verb:'speed',arg:'hover'}],
+  [/^(?:cruise|cruising speed)$/, {verb:'speed',arg:'cruise'}],
+  [/^(?:break away|stop following|disengage pursuit)$/, {verb:'break'}],
+  [/^(?:shield(?:s)?(?: up)?|raise (?:the |my )?shields?)$/, {verb:'shield'}],
+  [/^(?:reveal (?:the real (?:one|comet)|him)|echo (?:scan|pulse)|scan for holograms)$/, {verb:'fire',arg:'echo'}],
+  [/^(?:fire|shoot)$/, {verb:'fire'}], [/^(?:turn around|reverse course)$/, {verb:'turn'}],
+  [/^(?:switch (?:targets?|contacts?)|next target)$/, {verb:'lock',arg:'next'}],
+  [/^(?:pause|hold the game)$/, {verb:'pause'}], [/^(?:resume(?: flight)?|unpause|continue)$/, {verb:'resume'}],
+  [/^(?:status|systems check|report status)$/, {verb:'status'}], [/^(?:help|what (?:now|next)|what should i do)$/, {verb:'help'}],
+  [/^(?:run it again|again|restart|replay|rematch|another round)$/, {verb:'restart'}],
+];
+function quickClause(line:string):Action|undefined {
+  const text=line.replace(/^please | please$/g,'');
+  for(const [pattern,action] of immediate)if(pattern.test(text))return {...action};
+  const weapon=text.match(/^(fire|shoot|select|equip|switch to) (?:a |the )?(pulse|echo)(?: missile)?$/);
+  if(weapon)return {verb:/fire|shoot/.test(weapon[1])?'fire':'select',arg:weapon[2]};
+  const steer=text.match(/^(?:bank|veer) (left|right)$/);
+  if(steer)return {verb:'bank',arg:steer[1]};
+  if(/^(climb|dive)$/.test(text))return {verb:'lane',arg:text==='climb'?'up':'down'};
+  const target=text.match(/^(lock(?: (?:on ?to|on|in ?to))?|mark|acquire|target|chase|follow|pursue|tail) (.+)$/);
+  if(!target)return;
+  const verb=/^(chase|follow|pursue|tail)$/.test(target[1])?'follow':'lock';
+  const word=target[2].replace(/^the /,'');
+  const arg=/^(?:all|every)(?:(?: the)? (?:contacts?|targets?|comets?|copies|clones?|holograms?))?$/.test(word)?'all':
+    /^(?:one|rival|pilot) (?:who|that) (?:just )?spoke$/.test(word)?'last_rival_speaker':
+    /^(?:real )?comet$/.test(word)?'comet':/^(?:him|it|my target|selected target)$/.test(word)?'selected':undefined;
+  return arg&&(arg!=='all'||verb==='lock')?{verb,arg}:undefined;
+}
+// Whole-clause matching keeps negation, qualifications and unfamiliar phrasing on the semantic path.
+export function quickPilotActions(input:string):Action[]{
+  const text=input.toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[.!?]+$/g,'')
+    .replace(/\b(?:brake|slow down|ease off(?: the throttle)?)\s*,?\s*(?:and\s+)?let (?:him|comet) (?:pass|fly (?:past|by)|go by)\b/g,'brake');
+  const clauses=text.split(/\s*(?:[,.;!?]+\s*(?:(?:and then|and|then)\s+)?|\s+(?:and then|then|and)\s+)\s*/).filter(Boolean);
+  if(!clauses.length||clauses.length>3)return [];
+  const plan=clauses.map(quickClause);
+  return plan.every((step):step is Action=>!!step)?plan:[];
+}
+export async function resolvePilotIntent(text:string,game:Game,context:Snapshot):Promise<PilotIntent>{
+  const actions=quickPilotActions(text);
+  if(actions.length)return {actions,source:'local'};
+  const state=context.phase?context:{...game.snapshot(),...context};
+  const repair=repairPilotSpeech(text,state.phase);
+  if(repair?.feedback)return {actions:[],feedback:repair.feedback,source:'phonetic'};
+  const correctedText=repair?.text;
+  if(correctedText){
+    const repaired=quickPilotActions(correctedText);
+    if(repaired.length)return {actions:repaired,source:'phonetic',correctedText};
+  }
+  const number=(target:string|null|undefined)=>target==='comet'?'contact1':target==='decoy1'?'contact2':target==='decoy2'?'contact3':null;
+  try{
+    const response=await fetch('/api/voice/intent',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:correctedText??text,state:{phase:state.phase,selected:number(state.selected),following:number(state.following),
+        lastSpeaker:number(state.lastSpeaker),targets:state.targets?.map(number),weapon:state.weapon,speed:state.speed,
+        exposed:state.exposed,paused:state.paused,lastControl:state.lastControl&&state.lastControl.verb+(state.lastControl.arg?'.'+state.lastControl.arg:'')}}),signal:AbortSignal.timeout(7200)});
+    if(!response.ok)return {actions:[],feedback:'unavailable',source:'unavailable'};
+    const result=await response.json();
+    return Array.isArray(result.actions)&&result.actions.length<=3?{...result,source:result.source==='scope'?'scope':'openai',correctedText}:{actions:[],feedback:'clarify'};
+  }catch{return {actions:[],feedback:'unavailable',source:'unavailable'}}
+}
+
