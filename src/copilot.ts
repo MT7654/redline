@@ -10,6 +10,7 @@ const weaponCues = {
 } as const;
 
 function weaponConfirmation(arg: string | undefined, message: string, event: 'selected' | 'fired'): CueId {
+  if(event==='fired' && /^Missiles away\s*·\s*\d+ contacts$/i.test(message))return 'missileVolley';
   const weapon = (arg?.match(/^(pulse|echo|missile|blast)$/i) || message.match(/\b(pulse|echo|missile|blast)\b/i))?.[1].toLowerCase();
   return weapon ? weaponCues[weapon as keyof typeof weaponCues][event] : 'acknowledged';
 }

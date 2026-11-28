@@ -1,4 +1,4 @@
-"""Build both editable Redline opponents with Blender --background --python art/build-rivals.py."""
+"""Build the editable Cinderwing opponent with Blender --background --python art/build-rivals.py."""
 import bpy
 import bmesh
 import math
@@ -97,31 +97,11 @@ def cinder():
         plate('Tip heat strip',side([(2.75,.51),(3.17,.64),(3.11,.72),(2.72,.62)],s),.171,.04,light)
         batch='Spine'
 
-def vesper():
-    global batch
-    batch='Spine'
-    hull('Needle cockpit',0,[(-2.74,.045,.06,.03),(-1.7,.21,.18,.06),(-.53,.40,.29,.05),(.51,.44,.26,.02),(1.02,.23,.16,0)],ivory)
-    ellipsoid('Vesper dorsal glass',(0,.27,-.72),(.26,.22,.86),glass)
-    plate('Central split stripe',[(-.065,-2.43),(.065,-2.43),(.094,-1.21),(-.094,-1.21)],.19,.025,paint)
-    for s in [-1,1]:
-        hull('Independent thrust cradle',s*.53,[(-.35,.10,.15,-.10),(.4,.24,.22,-.11),(1.08,.25,.23,-.09),(1.59,.19,.16,-.08)],iron)
-        nozzle(s*.53,-.08,1.56,.20,alloy,light)
-        batch='Foil L' if s<0 else 'Foil R'
-        crescent=[(.22,-.94),(.79,-.67),(1.68,-.90),(2.48,-1.38),(2.95,-2.05),(3.03,-1.67),(2.81,-.70),(2.24,.23),(1.48,.79),(.58,.96),(.24,.55)]
-        plate('Forward crescent',side(crescent,s),.04,.18,ivory,.039)
-        signal=[(.50,.70),(1.45,.51),(2.10,.04),(2.65,-.65),(2.9,-1.41),(2.74,-.58),(2.18,.20),(1.47,.68),(.59,.85)]
-        plate('Violet crescent stripe',side(signal,s),.139,.027,paint)
-        plate('Violet ventral stripe',side(signal,s),-.061,.021,paint)
-        plate('Recessed crescent shutter',side([(.5,-.44),(1.28,-.46),(2.04,-.68),(1.60,-.24),(.95,.035),(.47,.00)],s),.146,.026,iron)
-        plate('Silk light guide',side([(.83,-.25),(1.39,-.37),(1.80,-.50),(1.49,-.30),(.80,-.14)],s),.165,.021,light)
-        for j in range(3):
-            x=1.12+j*.29;z=.15-j*.13
-            plate('Shutter gill',side([(x,z),(x+.08,z-.04),(x+.16,z+.11),(x+.08,z+.15)],s),.146,.026,alloy)
-        batch='Spine'
+# The living Vesper has its own skinned asset and generator, build-vesper.py.
 
 try:
     stats={}
-    for key,build in [('cinderwing',cinder),('vesper',vesper)]:
+    for key,build in [('cinderwing',cinder)]:
         scene=bpy.data.scenes.new('REDLINE | '+key.title())
         bpy.context.window.scene=scene
         batches={'Spine':[],'Foil L':[],'Foil R':[]}

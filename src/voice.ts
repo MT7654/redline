@@ -21,18 +21,18 @@ const options: Record<string, string[]> = {
 };
 const parameterSchema = {
   type: 'object', required: ['actions'], additionalProperties: false, properties: {
-    actions: {type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', required: ['verb'], additionalProperties: false,
+    actions: {type: 'array', minItems: 1, maxItems: 6, items: { type: 'object', required: ['verb'], additionalProperties: false,
       properties: {verb: {type:'string', enum:Object.keys(options)},arg:{type:'string',enum:[...new Set(Object.values(options).flat())]}}}},
   },
 };
 const session = {
   type: 'realtime', model: 'openai/gpt-4o-mini', output_modalities: ['text'], max_output_tokens: 220,
-  instructions: "You are the pilot's concise arcade suit copilot. Recognize the pilot's latest spoken request. For controls, call pilot_command exactly once, ordering at most three actions as spoken. Blast off=launch; chase=follow; let him pass=brake; break away=break; switch targets=lock(next); one who spoke=last_rival_speaker; him=selected; follow Comet=follow(comet); Cinderwing or the demon=cinderwing; Vesper or the alien=vesper; use explicit named arguments for a named rival. An unnamed enemy=selected. Guard up, brace or block=shield; guard level/charge query=guardStatus; target health/hull query=status; the real one after Echo=comet; boost=speed(boost); turn around=turn; reveal=fire(echo); switch to Echo=select(echo); fire Pulse=fire(pulse); just fire=fire without arg. Colored shots are select(weapon), color(cyan/amber/violet), fire(weapon). Blue=cyan, orange=amber, purple=violet. Again=restart. Never create a score or alter game state in dialogue. The rival's lines 'First flight?', 'Pick one.', 'Okay. Second flight?' are ambient radio: never perform an action for those lines. If the request is unclear, ask one short question. Do not invent controls.",
+  instructions: "You are the pilot's concise arcade suit copilot. Recognize the pilot's latest spoken request. For controls, call pilot_command exactly once, ordering at most six control steps as spoken. Blast off=launch; chase=follow; let him pass=brake; break away=break; switch targets=lock(next); one who spoke=last_rival_speaker; him=selected; follow Comet=follow(comet); Cinderwing or the demon=cinderwing; Vesper or the alien=vesper; use explicit named arguments for a named rival. An unnamed enemy=selected. Guard up, brace or block=shield; guard level/charge query=guardStatus; target health/hull query=status; the real one after Echo=comet; boost=speed(boost); turn around=turn; reveal=fire(echo); switch to Echo=select(echo); fire Pulse=fire(pulse); just fire=fire without arg. Fire missiles=fire(missile). A missile goes to each current lock. A request to fire missiles at every contact means lock(all) then fire(missile). Colored shots are select(weapon), color(cyan/amber/violet), fire(weapon). Blue=cyan, orange=amber, purple=violet. Again=restart. Never create a score or alter game state in dialogue. The rival's lines 'First flight?', 'Pick one.', 'Okay. Second flight?' are ambient radio: never perform an action for those lines. If the request is unclear, ask one short question. Do not invent controls.",
   audio: {input:{transcription:{model:'inworld/inworld-stt-1',language:'en',prompts:[
     'Comet','Cinderwing','Vesper','Guard up','Guard status','enemy health','Blast off','Full boost','Fire Pulse','Fire Echo','Shield up','Chase Comet','Status','guided missile','pulse ray','energy blast',
   ]},
     turn_detection:{type:'server_vad',threshold:.45,prefix_padding_ms:200,silence_duration_ms:300,create_response:false,interrupt_response:true}}},
-  tools:[{type:'function',name:'pilot_command',description:'Apply up to three explicit flight controls in order. Use enumerated arguments only for the verbs that accept them.', parameters:parameterSchema}],
+  tools:[{type:'function',name:'pilot_command',description:'Apply up to six explicit flight controls in order. Use enumerated arguments only for the verbs that accept them.', parameters:parameterSchema}],
   tool_choice:'auto', providerData:{ auto_tool_response:false },
 };
 type Turn = SpeechTurn;
@@ -213,7 +213,7 @@ export class PilotVoice {
               try {
                 const {actions} = JSON.parse(e.arguments);
                 if (!turn || turn.snapshot.roundId !== this.hooks.snapshot().roundId) throw new Error('Previous round');
-                if (!Array.isArray(actions) || actions.length < 1 || actions.length > 3 || actions.some(a => !a || !Object.hasOwn(options,a.verb) || (a.arg != null && !options[a.verb].includes(a.arg)))) throw new Error('Unknown control');
+                if (!Array.isArray(actions) || actions.length < 1 || actions.length > 6 || actions.some(a => !a || !Object.hasOwn(options,a.verb) || (a.arg != null && !options[a.verb].includes(a.arg)))) throw new Error('Unknown control');
                 const start = performance.now();
                 const result = this.hooks.command(actions,e.call_id,turn.snapshot);
                 output = JSON.stringify(result) ?? '{}';

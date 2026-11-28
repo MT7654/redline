@@ -24,7 +24,7 @@ function streamable(action:PilotAction,text:string){
   if(action.verb==='launch')return /^(?:blast off|take off|lift off)[.!]?$/i.test(text);
   return streamingVerbs.has(action.verb);
 }
-const controls = (actions:PilotAction[]|undefined) => actions?.length && actions.length<=3 && actions.every(a=>a && a.verb!=='unknown') ? actions : [];
+const controls = (actions:PilotAction[]|undefined) => actions?.length && actions.length<=6 && actions.every(a=>a && a.verb!=='unknown') ? actions : [];
 function sameCommand(a:PilotAction,b:PilotAction) { return a.verb===b.verb && a.arg===b.arg; }
 
 // Scope all dispatches to the captured utterance and connection. Slow intent resolution can

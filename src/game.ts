@@ -26,6 +26,17 @@ export const rivals=[
 export class Game {
   rivalIndex=0; health:number=rivals[0].hp; defeated=0; guard=100;
   private stageStart=0; private recoverUntil=0; private regenAfter=0;
+  private woundedAt=-Infinity;private bossAnnounced=false;
+  get bossAge(){return this.clock-this.stageStart}
+  get woundAge(){return this.clock-this.woundedAt}
+  get bossWounded(){return this.rival.id==='vesper'&&this.health<=2}
+  get bossState():'entrance'|'armored'|'charging'|'exposed'|'defeated'{
+    if(this.rival.id!=='vesper')return 'armored';
+    if(!this.health)return 'defeated';
+    if(this.exposedUntil>this.clock||this.recoverUntil>this.clock)return 'exposed';
+    if(this.warning)return 'charging';
+    return this.bossAge<1.8?'entrance':'armored';
+  }
   get rival(){return rivals[this.rivalIndex]}
   get maneuver(): 'steady'|'windup'|'evade'|'recover' {
     if(this.clock<this.recoverUntil)return 'recover';
@@ -33,9 +44,12 @@ export class Game {
     const t=(this.clock-this.stageStart)%9;
     return t<4?'steady':t<4.8?'windup':t<6?'evade':t<8?'recover':'steady';
   }
-  get evadeOffset(){return this.maneuver==='evade'?Math.sin(Math.PI*((this.clock-this.stageStart)%9-4.8)/1.2)*4.5:0}
-  get shotAimOffset(){return this.shot?.target==='comet'?this.shot.aim-this.evadeOffset:0}
-  get shellClosed(){return this.rival.id==='vesper'&&this.exposedUntil<=this.clock&&this.maneuver!=='recover'}
+  get evadeOffset(){
+    const retreat=this.woundAge<1.45?2.6*Math.sin(Math.PI*this.woundAge/1.45):0;
+    return retreat+(this.maneuver==='evade'?Math.sin(Math.PI*((this.clock-this.stageStart)%9-4.8)/1.2)*4.5:0);
+  }
+  get shotAimOffset(){const shot=this.shots.find(s=>s.target==='comet');return shot?shot.aim-this.evadeOffset:0}
+  get shellClosed(){return this.rival.id==='vesper'&&this.bossState!=='exposed'&&this.bossState!=='defeated'}
   roundId=1; phase:Phase='hangar'; elapsed=0; clock=0; paused=false;
   tags=0; hull=3; shieldSaves=0; speed:Speed='hover'; lane=0; bank=0; heading=0;
   selected:Target|null=null; following:Target|null=null; lastSpeaker:Target|null=null;
@@ -49,18 +63,18 @@ export class Game {
   private scoreAt=Infinity; private ejectAt=Infinity; private splitRadioAt=Infinity;
   targets:Target[]=['comet'];
   private calls=new Map<string,CommandResult>();
-  private shot:{at:number,target:Target,weapon:Attack,aim:number}|null=null;
+  private shots:{at:number,target:Target,weapon:Attack,aim:number}[]=[];
   onEvent: (name:string,target?:Target)=>void=()=>{};
   emit(name:string,target?:Target){this.event=name;this.lastEventTime=this.clock;this.onEvent(name,target)}
   snapshot():Snapshot{return {rival:this.rival.id,warning:this.warning,roundId:this.roundId,selected:this.selected,lastSpeaker:this.lastSpeaker,phase:this.phase,
     following:this.following,locked:[...this.locked],targets:this.exposedUntil>this.clock?['comet']:[...this.targets],speed:this.speed,
-    weapon:this.weapon,colors:{...this.colors},exposed:this.exposedUntil>this.clock,paused:this.paused,lastControl:this.lastControl}}
+    weapon:this.weapon,colors:{...this.colors},exposed:this.rival.id==='vesper'?this.bossState==='exposed':this.exposedUntil>this.clock,paused:this.paused,lastControl:this.lastControl}}
   guidance(){
     if(this.paused)return 'Resume flight when ready';
     if(this.phase==='hangar')return 'Launch to leave the bay';
     if(this.phase==='lost'||this.phase==='won')return 'Ready for another flight';
     if(this.warning)return 'Raise your shield before impact';
-    if(this.phase==='split'&&this.clock>=this.exposedUntil)return 'Use Echo to identify the real Comet';
+    if(this.phase==='split'&&this.targets.length>1&&this.clock>=this.exposedUntil)return 'Use Echo or lock all contacts and fire missiles';
     if(this.shellClosed)return 'Echo opens the shell · guard the gravity orb';
     if(this.maneuver==='evade')return 'Rival evading · wait for the opening';
     return this.selected?'Fire a missile, pulse ray or energy blast':'Acquire a contact, then fire';
@@ -69,7 +83,7 @@ export class Game {
     if(context.rival&&context.rival!==this.rival.id)return {ok:false,reason:'Contact changed'};
     if(context.roundId!==this.roundId)return {ok:false,reason:'Previous round'};
     const previous=this.calls.get(id);if(previous)return previous;
-    if(!Array.isArray(actions)||actions.length<1||actions.length>3)return {ok:false,reason:'Use one to three actions'};
+    if(!Array.isArray(actions)||actions.length<1||actions.length>6)return {ok:false,reason:'Use one to six control steps'};
     const results=[];
     const resolved={...context};
     let scanStarted=false;
@@ -174,8 +188,15 @@ export class Game {
         if(this.clock<this.pulseReady)return fail('Attack recharging');
         const spec=attacks[this.weapon],arrival=this.clock+spec.flight;
         this.attackOnReturn=null;this.pulseReady=this.clock+spec.recharge;
-        this.shot={at:arrival,target:aimed,weapon:this.weapon,aim:this.evadeOffset};
-        this.emit(this.weapon,aimed);return ok(spec.label+' away');
+        const targets=this.weapon==='missile'?this.locked.filter(id=>visible.includes(id)):[aimed];
+        // Resolve hologram dispersion before checking interference on the real hull.
+        const ordered=targets.filter(id=>id!=='comet');
+        const salvo:Target[]=[...ordered,...(targets.includes('comet')?['comet' as const]:[])];
+        for(const target of salvo){
+          this.shots.push({at:arrival,target,weapon:this.weapon,aim:this.evadeOffset});
+          this.emit(this.weapon,target);
+        }
+        return ok(salvo.length>1?'Missiles away · '+salvo.length+' contacts':spec.label+' away');
       default:return fail('Unknown command');
     }
   }
@@ -189,21 +210,27 @@ export class Game {
     }
     if(this.phase==='launch'&&this.clock>=1.45){this.phase='pursuit';this.emit('radio-launch')}
     this.elapsed+=dt;
+    if(this.rival.id==='vesper'&&!this.bossAnnounced&&this.bossAge>=1.8){
+      this.bossAnnounced=true;this.emit('boss-awake');
+    }
     if(this.elapsed>=150){this.elapsed=150;this.phase='lost';this.warning=false;this.emit('loss');return}
     if(this.clock>=this.regenAfter)this.guard=Math.min(100,this.guard+12*dt);
-    if(this.shot?.weapon==='missile'){
-      const delta=this.evadeOffset-this.shot.aim;
-      this.shot.aim+=Math.sign(delta)*Math.min(Math.abs(delta),3*dt);
+    for(const shot of this.shots){
+      if(shot.weapon!=='missile'||shot.target!=='comet')continue;
+      const delta=this.evadeOffset-shot.aim;
+      shot.aim+=Math.sign(delta)*Math.min(Math.abs(delta),3*dt);
     }
-    if(this.shot&&this.clock>=this.shot.at){
-      const shot=this.shot;this.shot=null;
+    while(this.shots.length&&this.clock>=this.shots[0].at){
+      const shot=this.shots.shift()!;
       const delta=Math.abs(shot.aim-this.evadeOffset);
       if(shot.target==='comet'){
         if(delta>(shot.weapon==='blast'?2.4:1.1)){this.emit('evaded',shot.target)}
-        else if(this.shellClosed||(this.phase==='split'&&this.exposedUntil<=this.clock)){this.emit('blocked',shot.target)}
+        else if(this.shellClosed||(this.phase==='split'&&this.targets.length>1&&this.exposedUntil<=this.clock)){this.emit('blocked',shot.target)}
         else{
           const damage=Math.min(this.health,shot.weapon==='blast'&&delta<=1.1?2:1);
-          this.health-=damage;this.tags+=damage;this.emit('hit',shot.target);
+          this.health-=damage;this.tags+=damage;
+          if(this.bossWounded&&this.health>0&&!Number.isFinite(this.woundedAt))this.woundedAt=this.clock;
+          this.emit('hit',shot.target);
           if(!this.health){
             this.defeated++;this.warning=false;this.selected=this.following=this.lastSpeaker=null;this.locked=[];
             this.targets=['comet'];this.echoAt=this.splitRadioAt=Infinity;this.revealPending=false;

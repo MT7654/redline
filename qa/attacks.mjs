@@ -67,7 +67,7 @@ try {
       assert.deepEqual(send(game,'fire',undefined,'same-shot',context),result);
       assert.equal(send(game,'fire',weapon).ok,false,'Immediate repeat');
       clock(game,2);
-      assert.equal(game.tags,1);
+      assert.equal(game.tags,weapon==='blast'?2:1);
       assert.equal(game.phase,'split');
       assert.equal(events.filter(e=>e.event===weapon).length,1,'One launch event');
       assert.equal(events.filter(e=>e.event==='hit'&&e.target==='comet').length,1,'One scored impact');
@@ -89,18 +89,21 @@ try {
       assert.deepEqual(game.locked,['comet']);
       assert.equal(send(game,'fire',weapon).ok,true);
       clock(game,4);
-      assert.equal(game.tags,2);
-      assert.equal(game.phase,'won');
+      assert.equal(game.tags,weapon==='blast'?3:2);
+      assert.equal(game.rival.id,weapon==='blast'?'cinderwing':'comet');
+      clock(game,151);
+      assert.equal(game.phase,'lost');
       const previousRound=game.snapshot();
       assert.equal(send(game,'fire',weapon).ok,false);
       assert.equal(send(game,'restart').ok,true);
-      assert.equal(game.phase,'hangar');
+      assert.equal(game.phase,'launch');
       assert.equal(game.weapon,'pulse');
       assert.equal(game.tags,0);
       assert.equal(send(game,'fire',weapon,'late-shot',previousRound).ok,false);
     });
     run(weapon+' queued by a compound Echo returns once and locks the game target',()=>{
       const game=split(),events=[];
+      clock(game,3); // Fire during a steady path so this check isolates queue ordering.
       game.onEvent=(event,target)=>events.push({event,target,time:game.clock});
       const orders=[{verb:'fire',arg:'echo'},{verb:'fire',arg:weapon}];
       const context=game.snapshot(), accepted=game.commands(orders,'reveal-shot',context);
@@ -108,7 +111,7 @@ try {
       assert.deepEqual(game.commands(orders,'reveal-shot',context),accepted);
       assert.deepEqual(events.map(e=>e.event),['echo']);
       clock(game,3.6);
-      assert.equal(game.phase,'won');
+      assert.equal(game.tags,weapon==='blast'?3:2);
       const shot=events.filter(e=>e.event===weapon);
       assert.equal(shot.length,1);
       assert.equal(shot[0].target,'comet');
@@ -152,12 +155,13 @@ try {
     assert.equal(send(game,'select','echo').ok,true);
     assert.equal(send(game,'color','cyan').ok,false);
     assert.deepEqual(game.snapshot().colors,before);
-    clock(game,3);
+    clock(game,6);
     assert.equal(send(game,'fire','echo').ok,true);clock(game,.8);
     assert.equal(send(game,'fire','blast').ok,true);clock(game,4);
-    assert.equal(game.phase,'won');
+    assert.equal(game.rival.id,'cinderwing');
+    clock(game,151);
     assert.equal(send(game,'restart').ok,true);
-    assert.equal(game.phase,'hangar');
+    assert.equal(game.phase,'launch');
     assert.deepEqual(game.snapshot().colors,{pulse:'cyan',missile:'violet',blast:'amber'});
   });
   run('Switching loadout cannot bypass the shared attack cooldown or change an airborne shot',()=>{

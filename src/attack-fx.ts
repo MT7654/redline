@@ -128,7 +128,7 @@ export class AttackEffects {
   private texture = glowTexture();
   private corona = glow(this.texture,colors.violet.tint);
   private flare = glow(this.texture,colors.cyan.tint);
-  private light = new T.PointLight(0xffffff,0,4);
+  private shieldContact=false;
   private burst = new T.Group();
   private flash = glow(this.texture,colors.cyan.tint);
   private rings: T.Mesh<T.TorusGeometry,T.MeshBasicMaterial>[] = [];
@@ -162,7 +162,7 @@ export class AttackEffects {
   });
   private orbitBands = [additive(0x994dff),additive(0x994dff),additive(0xffaeff)];
 
-  constructor(world: T.Scene, gear: T.Scene) {
+  constructor(world: T.Scene, private light:T.PointLight, private lane:number) {
     this.exhaust.add(this.plume,this.hotTrail);
     const casing = new T.MeshStandardMaterial({color:0xafbdc8,metalness:.66,roughness:.36});
     const shell = new T.Mesh(new T.BoxGeometry(.33,1.27,.22),casing);
@@ -184,12 +184,12 @@ export class AttackEffects {
     }
     this.sparks=new T.InstancedMesh(new T.ConeGeometry(.06,.46,4),additive(colors.cyan.tint),24);
     this.sparks.frustumCulled=false;this.burst.add(this.sparks);
-    gear.add(this.light);this.light.position.set(.65,-.17,-1.6);
     world.add(this.ray,this.missile,this.exhaust,this.orb,this.flare,this.burst);
     this.ray.visible=this.missile.visible=this.exhaust.visible=this.orb.visible=this.flare.visible=this.burst.visible=false;
   }
 
-  useTagSkate(model:T.Group){
+  useTagSkate(source:T.Group){
+    const model=source.clone(true);
     this.missile.clear();
     model.traverse(part=>{
       if(part instanceof T.Mesh&&part.material instanceof T.MeshStandardMaterial&&part.material.name.includes('Tunable luminous glass'))part.material=this.nose;
@@ -212,9 +212,9 @@ export class AttackEffects {
     this.orbitBands.forEach((m,i)=>m.color.setHex(i===2?hot:deep));
   }
 
-  contact() { this.hitKind=this.kind;this.hitColor=this.color;return colors[this.hitColor]; }
+  contact(blocked=false) { this.hitKind=this.kind;this.hitColor=this.color;this.shieldContact=blocked;return colors[this.hitColor]; }
 
-  update(shotAge: number, hitAge: number, target: T.Vector3, hit: T.Vector3, camera: T.Camera, reduced: boolean, width: number, height: number) {
+  update(shotAge: number, hitAge: number, target: T.Vector3, hit: T.Vector3, camera: T.Camera, reduced: boolean, width: number, height: number, lightOwner:boolean) {
     const kind=this.kind, p=shotAge/duration[kind], live=p>=0&&p<1;
     const path=this.path, start=path.v0;
     this.ray.visible=live&&kind==='pulse';
@@ -222,7 +222,7 @@ export class AttackEffects {
     this.exhaust.visible=kind==='missile'&&p>=0&&p<1.24;
     this.orb.visible=live&&kind==='blast';
     this.flare.visible=live;
-    this.light.intensity=live?(kind==='blast'?3:2)*(1-p)*(reduced?.4:1):0;
+    if(lightOwner)this.light.intensity=live?(kind==='blast'?3:2)*(1-p)*(reduced?.4:1):0;
     if(live) {
       this.flare.material.opacity=(1-p)*(kind==='blast'?.9:.65);
       this.flare.scale.setScalar(kind==='blast' ? .4+.85*Math.sin(Math.min(1,p/.32)*Math.PI*.5) : .68*(1-p)+.18);
@@ -236,8 +236,12 @@ export class AttackEffects {
       // target recoils. Starboard departure and an elevated apex show guidance.
       if(live) {
         path.v3.copy(target);
-        path.v1.copy(start).lerp(target,.20).addScaledVector(this.side,2.45);path.v1.y+=2.65;
-        path.v2.copy(start).lerp(target,.64).addScaledVector(this.side,3.15);path.v2.y+=3.45;
+        // Each lock uses a different exit bearing and apex, so overlapping
+        // targets still produce three visually independent flight paths.
+        const spread=this.lane===1?-2.75:this.lane===2?3.9:2.45;
+        const rise=this.lane===1?1.08:this.lane===2?.66:2.65;
+        path.v1.copy(start).lerp(target,.20).addScaledVector(this.side,spread);path.v1.y+=rise;
+        path.v2.copy(start).lerp(target,.64).addScaledVector(this.side,spread*1.28);path.v2.y+=rise*1.30;
         path.getPoint(p,this.missile.position);path.getTangent(p,this.tangent);
         this.missile.quaternion.setFromUnitVectors(up,this.tangent);
         this.missile.rotateY(.75*p);this.missile.scale.setScalar(.75+p*.72);
@@ -256,18 +260,18 @@ export class AttackEffects {
     const q=hitAge/life;
     this.burst.visible=q>=0&&q<1;
     if(!this.burst.visible)return;
-    const {tint,hot}=colors[this.hitColor], fade=1-q;
+    const {tint,hot}=this.shieldContact?colors.cyan:colors[this.hitColor], fade=1-q;
     this.burst.position.copy(hit);this.flash.material.color.setHex(tint);
     this.flash.material.opacity=fade*fade*(reduced?.48:.85);
     this.flash.scale.setScalar((style==='blast'?7:style==='missile'?5:2.6)*(.4+Math.sin(Math.sqrt(q)*Math.PI*.80)));
     this.rings.forEach((ring,i)=>{
-      ring.visible=style==='blast'||(style==='pulse'&&i===0);
+      ring.visible=this.shieldContact||style==='blast'||(style==='pulse'&&i===0);
       ring.quaternion.copy(camera.quaternion);
       ring.rotateX(i?.86:.20);ring.rotateZ(i?-.55:.12);
-      ring.scale.setScalar((style==='blast'?5.4:2.6)*(.08+Math.sqrt(q))*(i?.73:1));
+      ring.scale.setScalar((this.shieldContact?3.8:style==='blast'?5.4:2.6)*(.08+Math.sqrt(q))*(i?.73:1));
       ring.material.color.setHex(i?hot:tint);ring.material.opacity=fade*(i?.53:.82);
     });
-    this.sparks.count=style==='missile'?24:style==='blast'?14:8;
+    this.sparks.count=this.shieldContact?8:style==='missile'?24:style==='blast'?14:8;
     this.sparks.material.color.setHex(style==='missile'?hot:tint);this.sparks.material.opacity=fade;
     for(let i=0;i<this.sparks.count;i++){
       const a=i*2.39996,y=1-2*(i+.5)/this.sparks.count,r=Math.sqrt(1-y*y);

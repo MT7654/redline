@@ -14,7 +14,7 @@ let arena:Arena|undefined, sceneReady=false;
 async function assembleArena(){
   const loader=new GLTFLoader();
   const [comet,gauntlet,gantry,tagSkate,cinderwing,vesper]=await Promise.all(['comet','gauntlet','dock-gantry','tag-skate','cinderwing','vesper'].map(name=>
-    loader.loadAsync('/models/'+name+'.glb').then(asset=>asset.scene).catch(()=>undefined)));
+    loader.loadAsync('/models/'+name+'.glb').then(asset=>{asset.scene.animations=asset.animations;return asset.scene}).catch(()=>undefined)));
   try{
     const cockpit=new Arena(el<HTMLCanvasElement>('arena'),comet,gauntlet,gantry,tagSkate,cinderwing,vesper);
     await cockpit.prepareFlight().catch(()=>{});arena=cockpit;
@@ -34,21 +34,24 @@ window.addEventListener('redline-copilot',event=>{
 });
 let radioEnd=0,captionEnd=0,wasLive=false,pausedForMic=false;
 const lines={launch:'First flight?',split:'Pick one.',win:'Okay. Second flight?'};
+let lastMissileSound=-1;
 game.onEvent=(event,target)=>{
-  window.dispatchEvent(new CustomEvent('redline-event',{detail:{event,clock:game.clock,roundId:game.roundId}}));
+  window.dispatchEvent(new CustomEvent('redline-event',{detail:{event,target,clock:game.clock,roundId:game.roundId}}));
   if(event.startsWith('radio-')){
     const line=event.slice(6) as keyof typeof lines;
     sound.radio(line,()=>{game.lastSpeaker='comet';display('radio','COMET   /   “'+lines[line]+'”');radioEnd=performance.now()+2300});return;
   }
-  if(['pulse','missile','blast','hit','brake','echo','shield','save','damage','win','miss'].includes(event))
+  if(['pulse','missile','blast','hit','brake','echo','shield','save','damage','win','miss','blocked'].includes(event))
     arena?.effect(event as ArenaEffect,target==='decoy1'?1:target==='decoy2'?2:0,Object.hasOwn(attacks,event)?game.colors[event as Attack]:undefined);
-  sound.cue(event);
+  if(event!=='missile'||lastMissileSound!==game.clock)sound.cue(event);
+  if(event==='missile')lastMissileSound=game.clock;
+  if(event==='restart')lastMissileSound=-1;
   if(event==='warning'){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Warning')}
-  if(event==='arrival'){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Acquired')}
+  if(event==='boss-awake'||(event==='arrival'&&game.rival.id!=='vesper')){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Acquired')}
   if(event==='win')sound.speakFeedback('huntWin');
   if(event.startsWith('queued-'))sound.speakFeedback(event.slice(7));
   if(event==='restart'){sound.interruptRadio();display('radio','');display('heard','');display('status','')}
-  const info:Record<string,string>={hit:game.rival.name+' · '+game.health+'/'+game.rival.hp+' HP',miss:'Hologram dispersed',blocked:game.rival.id==='vesper'?'Shell held · try Echo':'Hologram interference · use Echo',evaded:'Shot evaded',arrival:game.rival.name+' inbound · acquire target',save:'Shield absorbed impact',damage:'Hull struck',reveal:game.rival.id==='vesper'?'Core exposed':'Real Comet exposed'};
+  const info:Record<string,string>={hit:game.rival.name+' · '+game.health+'/'+game.rival.hp+' HP',miss:'Hologram dispersed',blocked:game.rival.id==='vesper'?'Shell held · try Echo':'Hologram interference · use Echo',evaded:'Shot evaded',arrival:game.rival.id==='vesper'?'Unknown lifeform inbound':game.rival.name+' inbound · acquire target',save:'Shield absorbed impact',damage:'Hull struck',reveal:game.rival.id==='vesper'?'Core exposed':'Real Comet exposed'};
   if(info[event]){display('status',info[event]);captionEnd=performance.now()+2600}
 };
 function dispatch(actions:Action[],id:string,context:Snapshot){
@@ -68,7 +71,7 @@ function pilotSnapshot():Snapshot{
 function feedback(id:string){
   const messages:Record<string,string>={clarify:'Which action or contact did you mean?',unsupported:'The suit cannot perform that manoeuvre.',
     unavailable:'Pilot interpreter offline. Basic flight controls are available.',hold:'Holding. No controls changed.',
-    too_many:'Give me up to three actions at a time.'};
+    too_many:'Split that request into two transmissions.'};
   display('status',messages[id]??messages.clarify);captionEnd=performance.now()+3300;sound.speakFeedback(id);
 }
 const voice=new PilotVoice({snapshot:pilotSnapshot,command:dispatch,heard:text=>display('heard','“'+text+'”'),
@@ -111,7 +114,7 @@ const labels=Array.from({length:3},()=>{const div=document.createElement('div');
 
 function draw(dt:number){
   const p=game.phase,hangar=p==='hangar',result=p==='won'||p==='lost';
-  const state={rival:game.rival.id,maneuver:game.maneuver,evadeOffset:game.evadeOffset,shotAimOffset:game.shotAimOffset,threatRemaining:Math.max(0,game.nextImpact-game.elapsed),phase:p,speed:game.speed,lane:game.lane,bank:game.bank,heading:game.heading,
+  const state={bossState:game.bossState,bossAge:game.bossAge,woundAge:game.woundAge,bossWounded:game.bossWounded,rival:game.rival.id,maneuver:game.maneuver,evadeOffset:game.evadeOffset,shotAimOffset:game.shotAimOffset,threatRemaining:Math.max(0,game.nextImpact-game.elapsed),phase:p,speed:game.speed,lane:game.lane,bank:game.bank,heading:game.heading,
     following:!!game.following,followedIndex:game.following?names.indexOf(game.following):-1,elapsed:game.elapsed,
     targets:game.targets,exposed:game.exposedUntil>game.clock,shieldActive:game.shieldUntil>game.clock,
     warning:game.warning,reducedMotion:motion.checked,lowQuality:low.checked};
@@ -119,14 +122,22 @@ function draw(dt:number){
   if(arena&&!sceneReady){sceneReady=true;el('visor').dataset.scene='ready'}
   labels.forEach((node,i)=>{
     const t=arena?.targets[i],active=game.targets.includes(names[i] as 'comet');
-    node.hidden=hangar||result||p==='ending'||!t||!active||(i>0&&game.exposedUntil>game.clock);
+    node.hidden=game.rival.id==='vesper'||hangar||result||p==='ending'||!t||!active||(i>0&&game.exposedUntil>game.clock);
     if(node.hidden||!t)return;
     node.style.left=(Math.max(.07,Math.min(.93,t.x))*100)+'%';node.style.top=(Math.max(.14,Math.min(.85,t.y))*100)+'%';
     const arrow=t.visible?'':({left:'◂ ',right:'▸ ',up:'▴ ',down:'▾ '}[t.direction]??'');
     node.classList.toggle('locked',game.locked.includes(names[i]));node.classList.toggle('primary-contact',game.selected===names[i]);
-    const contact=game.phase==='split'&&game.exposedUntil<=game.clock?'CONTACT 0'+(i+1):game.rival.name.toUpperCase();
+    const contact=game.phase==='split'&&game.targets.length>1&&game.exposedUntil<=game.clock?'CONTACT 0'+(i+1):game.rival.name.toUpperCase();
     node.firstChild!.textContent=arrow+contact+'  '+('▰'.repeat(game.health)+'▱'.repeat(game.rival.hp-game.health))+' '+game.health+'/'+game.rival.hp+(game.locked.length>1&&game.selected===names[i]?' · PRIMARY':'');
   });
+  const bossHud=el('boss-hud');
+  bossHud.hidden=game.rival.id!=='vesper'||result||p==='ending';
+  if(!bossHud.hidden){
+    display('boss-hp','▰'.repeat(game.health)+'▱'.repeat(5-game.health)+' '+game.health+'/5');
+    display('boss-condition',({entrance:'APPROACHING',armored:'ARMORED',charging:'ORB CHARGING',exposed:'CORE EXPOSED',defeated:'DEFEATED'})[game.bossState]);
+    display('boss-lock',game.locked.length?'LOCKED':'ACQUIRE');
+    bossHud.dataset.state=game.bossState;
+  }
   sound.speed(game.paused?0:speedLevels.indexOf(game.speed));
   el('visor').dataset.phase=p;el('intro').hidden=!hangar;el('result').hidden=!result;
   display('phase',game.paused?'FLIGHT PAUSED':({hangar:'LAUNCH BAY',launch:'LAUNCH',pursuit:'PURSUIT',split:'HOLOGRAM SPLIT',ending:'EJECTION',won:'ROUND COMPLETE',lost:'ROUND COMPLETE'})[p]);
@@ -146,7 +157,7 @@ function draw(dt:number){
   if(result){display('outcome',p==='won'?'Sector clear.':'Flight ended.');display('score',game.defeated+'/3 rivals   ·   '+game.tags+' damage   ·   '+game.elapsed.toFixed(1)+'s   ·   '+game.shieldSaves+' shield saves')}
   if(performance.now()>radioEnd)display('radio','');if(performance.now()>captionEnd)display('status','');
 }
-Object.defineProperty(window,'redline',{value:Object.freeze({get sceneReady(){return sceneReady},get captureStream(){return sound.captureStream},snapshot:()=>({...game.snapshot(),phase:game.phase,tags:game.tags,health:game.health,guard:game.guard,defeated:game.defeated,maneuver:game.maneuver,shellClosed:game.shellClosed,hull:game.hull,speed:game.speed,elapsed:game.elapsed,clock:game.clock,paused:game.paused,following:game.following,shieldSaves:game.shieldSaves,event:game.event,lastEventTime:game.lastEventTime,warning:game.warning,exposedUntil:game.exposedUntil,targets:[...game.targets]})})});
+Object.defineProperty(window,'redline',{value:Object.freeze({get sceneReady(){return sceneReady},get captureStream(){return sound.captureStream},get bossLandmarks(){return arena?.bossLandmarks??null},snapshot:()=>({...game.snapshot(),phase:game.phase,tags:game.tags,health:game.health,guard:game.guard,defeated:game.defeated,maneuver:game.maneuver,shellClosed:game.shellClosed,bossState:game.bossState,bossAge:game.bossAge,bossWounded:game.bossWounded,hull:game.hull,speed:game.speed,elapsed:game.elapsed,clock:game.clock,paused:game.paused,following:game.following,shieldSaves:game.shieldSaves,event:game.event,lastEventTime:game.lastEventTime,warning:game.warning,exposedUntil:game.exposedUntil,targets:[...game.targets]})})});
 let last=performance.now(),carry=0;
 function frame(now:number){const dt=Math.max(0,Math.min(.35,(now-last)/1000));last=now;carry+=dt;while(carry>=1/60){game.tick(1/60);carry-=1/60}draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

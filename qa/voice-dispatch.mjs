@@ -94,6 +94,10 @@ try{
     assert.deepEqual(confirmationCues([{verb:'color',arg:color}],{ok:true,results:[{ok:true,message:color}]}),[color]);
   }
   const coloredShot=[{verb:'select',arg:'blast'},{verb:'color',arg:'amber'},{verb:'fire'}];
+  const coloredVolley=[{verb:'select',arg:'missile'},{verb:'color',arg:'amber'},{verb:'fire',arg:'missile'}];
+  const salvo={ok:true,message:'Missiles away · 3 contacts'};
+  assert.deepEqual(confirmationCues(coloredVolley,{results:[{ok:true,message:'Missile selected'},{ok:true,message:'Amber selected'},salvo]}),['missileVolley']);
+  assert.deepEqual(confirmationCues([{verb:'fire'}],{results:[salvo]}),['missileVolley']);
   const prepared=[{ok:true,message:'Energy blast selected'},{ok:true,message:'Amber selected'}];
   assert.deepEqual(confirmationCues(coloredShot,{results:[...prepared,{ok:true,message:'Energy blast away'}]}),['blast']);
   assert.deepEqual(confirmationCues(coloredShot,{results:[...prepared,{ok:false,message:'System recharging'}]}),['cooling']);

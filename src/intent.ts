@@ -23,17 +23,19 @@ const immediate: [RegExp,Action][] = [
 function quickClause(line:string):Action|Action[]|undefined {
   const text=line.replace(/^please | please$/g,'');
   for(const [pattern,action] of immediate)if(pattern.test(text))return {...action};
+  if(/^(?:fire|shoot|launch) (?:the |a )?(?:guided )?missiles? (?:at|on) (?:all(?: the)?|every) (?:targets?|contacts?|comets?|copies|holograms?)$/.test(text))
+    return [{verb:'lock',arg:'all'},{verb:'fire',arg:'missile'}];
   const colors:Record<string,string>={cyan:'cyan',blue:'cyan',amber:'amber',orange:'amber',violet:'violet',purple:'violet'};
   const tint=text.match(/^(?:set (?:the )?colou?r to|change (?:the )?colou?r to|make it|switch colou?r to|colou?r) (cyan|blue|amber|orange|violet|purple)$/);
   if(tint)return {verb:'color',arg:colors[tint[1]]};
-  const painted=text.match(/^(fire|shoot|launch|select|equip|switch to) (?:(?:a|an|the) )?(cyan|blue|amber|orange|violet|purple) ((?:guided )?missile|pulse(?: ray)?|(?:energy )?blast)$/);
+  const painted=text.match(/^(fire|shoot|launch|select|equip|switch to) (?:(?:a|an|the) )?(cyan|blue|amber|orange|violet|purple) ((?:guided )?missiles?|pulse(?: ray)?|(?:energy )?blast)$/);
   if(painted){
     const weapon=painted[3].includes('missile')?'missile':painted[3].includes('pulse')?'pulse':'blast';
     const sequence:Action[]=[{verb:'select',arg:weapon},{verb:'color',arg:colors[painted[2]]}];
     if(['fire','shoot','launch'].includes(painted[1]))sequence.push({verb:'fire',arg:weapon});
     return sequence;
   }
-  const weapon=text.match(/^(fire|shoot|launch|select|equip|switch to) (?:(?:a|an|the) )?(pulse(?: ray| missile)?|echo(?: missile)?|(?:guided )?missile|(?:energy )?blast)$/);
+  const weapon=text.match(/^(fire|shoot|launch|select|equip|switch to) (?:(?:a|an|the) )?(pulse(?: ray| missile)?|echo(?: missile)?|(?:guided )?missiles?|(?:energy )?blast)$/);
   if(weapon){
     const arg=weapon[2].startsWith('pulse')?'pulse':weapon[2].startsWith('echo')?'echo':weapon[2].endsWith('blast')?'blast':'missile';
     return {verb:['fire','shoot','launch'].includes(weapon[1])?'fire':'select',arg};
@@ -59,7 +61,7 @@ export function quickPilotActions(input:string):Action[]{
   const clauses=text.split(/\s*(?:[,.;!?]+\s*(?:(?:and then|and|then)\s+)?|\s+(?:and then|then|and)\s+)\s*/).filter(Boolean);
   if(!clauses.length||clauses.length>3)return [];
   const plan=clauses.map(quickClause).flat();
-  return plan.length<=3&&plan.every((step):step is Action=>!!step)?plan:[];
+  return plan.length<=6&&plan.every((step):step is Action=>!!step)?plan:[];
 }
 export async function resolvePilotIntent(text:string,game:Game,context:Snapshot):Promise<PilotIntent>{
   const actions=quickPilotActions(text);
@@ -75,12 +77,12 @@ export async function resolvePilotIntent(text:string,game:Game,context:Snapshot)
   const number=(target:string|null|undefined)=>target==='comet'?'contact1':target==='decoy1'?'contact2':target==='decoy2'?'contact3':null;
   try{
     const response=await fetch('/api/voice/intent',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:correctedText??text,state:{phase:state.phase,rival:state.rival,selected:number(state.selected),following:number(state.following),
+      body:JSON.stringify({text:correctedText??text,state:{phase:state.phase,rival:state.rival,selected:number(state.selected),locks:state.locked?.map(number),incoming:state.warning,following:number(state.following),
         lastSpeaker:number(state.lastSpeaker),targets:state.targets?.map(number),weapon:state.weapon,speed:state.speed,
         exposed:state.exposed,paused:state.paused,lastControl:state.lastControl&&state.lastControl.verb+(state.lastControl.arg?'.'+state.lastControl.arg:'')}}),signal:AbortSignal.timeout(7200)});
     if(!response.ok)return {actions:[],feedback:'unavailable',source:'unavailable'};
     const result=await response.json();
-    return Array.isArray(result.actions)&&result.actions.length<=3?{...result,source:result.source==='scope'?'scope':'openai',correctedText}:{actions:[],feedback:'clarify'};
+    return Array.isArray(result.actions)&&result.actions.length<=6?{...result,source:result.source==='scope'?'scope':'openai',correctedText}:{actions:[],feedback:'clarify'};
   }catch{return {actions:[],feedback:'unavailable',source:'unavailable'}}
 }
 

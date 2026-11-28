@@ -61,21 +61,22 @@ const lines = {
   tags1: 'One tag.',
   tags2: 'Two tags.',
   hold: 'Holding current settings.',
-  too_many: 'Three controls per transmission.',
+  too_many: 'Split that request into two transmissions.',
   bayHelp: 'Say blast off when ready.',
   pauseHelp: 'Say resume to continue.',
   replayHelp: 'Say again for another flight.',
   cometAcquired: 'Comet acquired. Track his engine trail.',
   cinderwingAcquired: 'Cinderwing acquired. Watch those wings.',
-  vesperAcquired: 'Vesper acquired. Watch the return signal.',
+  vesperAcquired: 'Vesper acquired. Watch the eye.',
   cometWarning: 'Comet has a shot. Raise your guard.',
   cinderwingWarning: 'Cinderwing is charging. Guard now.',
-  vesperWarning: 'Vesper is firing. Guard now.',
+  vesperWarning: 'Vesper charging. Guard.',
   huntIncoming: 'Incoming fire. Raise your guard.',
   guardLow: 'Guard energy low.',
   huntHelp: 'Lock your target. Fire when ready. Guard against incoming fire.',
   huntWin: 'Hunt complete. All three rivals cleared.',
   rivalCleared: 'Rival cleared. Scanning ahead.',
+  missileVolley: 'Missiles away.',
 };
 const countWords=['zero','one','two','three','four','five'];
 for(const maximum of [3,4,5]){
@@ -95,6 +96,8 @@ const directions = {
   split: 'Alert on the first sentence, certain and reassuring on the solution.',
   exposed: 'Focused and quietly pleased. Crisp, helpful, conversational.',
   missile: 'A flight controller confirms launch. Clearly pronounce missile, pause a beat, then away in a firm falling tone.',
+  missileVolley: 'Flight controller confirming a group launch. Say missiles clearly in the plural, then away. Firm falling cadence.',
+  vesperWarning: 'Calm, urgent cockpit warning. Distinct words with a short beat before the final word.',
   blastSelected: 'An onboard pilot confirms a weapon setting. Speak deliberately and enunciate the final st in blast before saying selected.',
 };
 const radio = {

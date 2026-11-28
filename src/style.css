@@ -13,3 +13,4 @@
 #guard-fill{display:block;height:100%;width:100%;background:#7ee6c8}
 #guard-meter.low #guard-fill{background:#ff985c}
 @media(max-width:540px){.top-hud{gap:8px}.target b{font-size:8px}}
+#boss-hud{position:absolute;top:124px;left:3.5%;display:grid;grid-template-columns:auto auto;align-items:center;gap:4px 10px;border-left:2px solid #be9aff;padding:5px 10px;background:#11151ed9;color:#ece2ff;font:600 10px var(--mono);letter-spacing:.06em}#boss-hud b{font-size:13px}#boss-hud[data-state=charging]{border-color:#ff9e73}#boss-hud[data-state=exposed]{border-color:#82eac9}#boss-lock{color:#c2c3c6;font-size:9px}@media(max-height:480px){#boss-hud{top:92px;padding:2px 6px}}
