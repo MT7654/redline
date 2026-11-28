@@ -7,3 +7,9 @@
 #settings select{font:inherit;color:inherit;background:#162724;border:1px solid #74847e;border-radius:3px;padding:4px 6px}
 #settings select:focus-visible{outline:2px solid #ffb96c;outline-offset:2px}
 #tint{font-size:10px;letter-spacing:.08em}
+#guard-meter{display:inline-grid;grid-template-columns:auto auto;gap:3px 5px;color:#a9e2da}
+#guard-meter i{position:relative;grid-column:1/-1;height:4px;background:#48605d}
+#guard-meter i:after{content:"";position:absolute;left:40%;top:-1px;height:6px;border-left:1px solid #fff}
+#guard-fill{display:block;height:100%;width:100%;background:#7ee6c8}
+#guard-meter.low #guard-fill{background:#ff985c}
+@media(max-width:540px){.top-hud{gap:8px}.target b{font-size:8px}}

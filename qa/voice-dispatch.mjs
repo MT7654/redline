@@ -51,6 +51,15 @@ try{
     assert.deepEqual(confirmationCues([{verb:'fire'}],{ok:true,results:[firing]}),[weapon]);
   }
   assert.deepEqual(confirmationCues([{verb:'status'}],{ok:true,results:[{ok:true,message:'split · 1/2 tags · hull 3'}]}),['hull3','tags1']);
+  for(const [phrase,action] of [
+    ['Lock onto Cinderwing',{verb:'lock',arg:'cinderwing'}],['Chase the demon',{verb:'follow',arg:'cinderwing'}],
+    ['Follow the alien',{verb:'follow',arg:'vesper'}],['Target Vesper',{verb:'lock',arg:'vesper'}],
+    ['Lock onto the enemy',{verb:'lock',arg:'selected'}],['Guard up',{verb:'shield'}],
+    ['How much guard do I have left?',{verb:'guardStatus'}],["What's the enemy's health?",{verb:'status'}],
+  ])assert.deepEqual(quickPilotActions(phrase),[action],phrase);
+  const readout=(verb,message)=>confirmationCues([{verb}],{ok:true,results:[{ok:true,message}]});
+  assert.deepEqual(readout('status','Rival health 2 of 5 · Guard 40 percent · Hull 2'),['health2Of5','guard40','hull2']);
+  assert.deepEqual(readout('guardStatus','Guard 0 percent'),['guard0']);
   for(const color of ['cyan','amber','violet']){
     assert.deepEqual(confirmationCues([{verb:'color',arg:color}],{ok:true,results:[{ok:true,message:color}]}),[color]);
   }

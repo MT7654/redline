@@ -13,10 +13,10 @@ motion.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let arena:Arena|undefined, sceneReady=false;
 async function assembleArena(){
   const loader=new GLTFLoader();
-  const [comet,gauntlet,gantry,tagSkate]=await Promise.all(['comet','gauntlet','dock-gantry','tag-skate'].map(name=>
+  const [comet,gauntlet,gantry,tagSkate,cinderwing,vesper]=await Promise.all(['comet','gauntlet','dock-gantry','tag-skate','cinderwing','vesper'].map(name=>
     loader.loadAsync('/models/'+name+'.glb').then(asset=>asset.scene).catch(()=>undefined)));
   try{
-    const cockpit=new Arena(el<HTMLCanvasElement>('arena'),comet,gauntlet,gantry,tagSkate);
+    const cockpit=new Arena(el<HTMLCanvasElement>('arena'),comet,gauntlet,gantry,tagSkate,cinderwing,vesper);
     await cockpit.prepareFlight().catch(()=>{});arena=cockpit;
   }
   catch{el('alert').textContent='WebGL unavailable. Enable hardware acceleration.'}
@@ -43,10 +43,12 @@ game.onEvent=(event,target)=>{
   if(['pulse','missile','blast','hit','brake','echo','shield','save','damage','win','miss'].includes(event))
     arena?.effect(event as ArenaEffect,target==='decoy1'?1:target==='decoy2'?2:0,Object.hasOwn(attacks,event)?game.colors[event as Attack]:undefined);
   sound.cue(event);
-  if(event==='warning')sound.speakFeedback('incoming');
+  if(event==='warning'){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Warning')}
+  if(event==='arrival'){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Acquired')}
+  if(event==='win')sound.speakFeedback('huntWin');
   if(event.startsWith('queued-'))sound.speakFeedback(event.slice(7));
   if(event==='restart'){sound.interruptRadio();display('radio','');display('heard','');display('status','')}
-  const info:Record<string,string>={hit:'CONTACT  /  TAG '+game.tags+' OF 2',miss:'No tag',save:'Shield absorbed impact',damage:'Hull struck',reveal:'Real Comet exposed'};
+  const info:Record<string,string>={hit:game.rival.name+' · '+game.health+'/'+game.rival.hp+' HP',miss:'Hologram dispersed',blocked:game.rival.id==='vesper'?'Shell held · try Echo':'Hologram interference · use Echo',evaded:'Shot evaded',arrival:game.rival.name+' inbound · acquire target',save:'Shield absorbed impact',damage:'Hull struck',reveal:game.rival.id==='vesper'?'Core exposed':'Real Comet exposed'};
   if(info[event]){display('status',info[event]);captionEnd=performance.now()+2600}
 };
 function dispatch(actions:Action[],id:string,context:Snapshot){
@@ -109,7 +111,7 @@ const labels=Array.from({length:3},()=>{const div=document.createElement('div');
 
 function draw(dt:number){
   const p=game.phase,hangar=p==='hangar',result=p==='won'||p==='lost';
-  const state={phase:p,speed:game.speed,lane:game.lane,bank:game.bank,heading:game.heading,
+  const state={rival:game.rival.id,maneuver:game.maneuver,evadeOffset:game.evadeOffset,shotAimOffset:game.shotAimOffset,threatRemaining:Math.max(0,game.nextImpact-game.elapsed),phase:p,speed:game.speed,lane:game.lane,bank:game.bank,heading:game.heading,
     following:!!game.following,followedIndex:game.following?names.indexOf(game.following):-1,elapsed:game.elapsed,
     targets:game.targets,exposed:game.exposedUntil>game.clock,shieldActive:game.shieldUntil>game.clock,
     warning:game.warning,reducedMotion:motion.checked,lowQuality:low.checked};
@@ -122,13 +124,14 @@ function draw(dt:number){
     node.style.left=(Math.max(.07,Math.min(.93,t.x))*100)+'%';node.style.top=(Math.max(.14,Math.min(.85,t.y))*100)+'%';
     const arrow=t.visible?'':({left:'◂ ',right:'▸ ',up:'▴ ',down:'▾ '}[t.direction]??'');
     node.classList.toggle('locked',game.locked.includes(names[i]));node.classList.toggle('primary-contact',game.selected===names[i]);
-    const contact=game.phase==='split'&&game.exposedUntil<=game.clock?'CONTACT 0'+(i+1):'COMET';
-    node.firstChild!.textContent=arrow+contact+(game.locked.length>1&&game.selected===names[i]?' · PRIMARY':'');
+    const contact=game.phase==='split'&&game.exposedUntil<=game.clock?'CONTACT 0'+(i+1):game.rival.name.toUpperCase();
+    node.firstChild!.textContent=arrow+contact+'  '+('▰'.repeat(game.health)+'▱'.repeat(game.rival.hp-game.health))+' '+game.health+'/'+game.rival.hp+(game.locked.length>1&&game.selected===names[i]?' · PRIMARY':'');
   });
   sound.speed(game.paused?0:speedLevels.indexOf(game.speed));
   el('visor').dataset.phase=p;el('intro').hidden=!hangar;el('result').hidden=!result;
   display('phase',game.paused?'FLIGHT PAUSED':({hangar:'LAUNCH BAY',launch:'LAUNCH',pursuit:'PURSUIT',split:'HOLOGRAM SPLIT',ending:'EJECTION',won:'ROUND COMPLETE',lost:'ROUND COMPLETE'})[p]);
-  const left=Math.max(0,Math.ceil(90-game.elapsed));display('timer',(left>=60?'01':'00')+':'+String(left%60).padStart(2,'0'));display('hull','HULL '+'▰'.repeat(game.hull)+'▱'.repeat(3-game.hull));
+  const left=Math.max(0,Math.ceil(150-game.elapsed));display('timer',String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'));display('hull','HULL '+'▰'.repeat(game.hull)+'▱'.repeat(3-game.hull));
+  display('guard-value',String(Math.floor(game.guard))+'%');el('guard-fill').style.width=game.guard+'%';el('guard-meter').classList.toggle('low',game.guard<40);
   display('throttle',game.speed.toUpperCase());el('bars').style.width=(8+speedLevels.indexOf(game.speed)*8)+'px';display('weapon',game.weapon==='echo'?'ECHO':attacks[game.weapon].label.toUpperCase());
   loadoutPicker.value=game.weapon;
   loadoutPicker.disabled=game.paused||result||p==='ending';colorPicker.disabled=loadoutPicker.disabled||game.weapon==='echo';
@@ -137,15 +140,13 @@ function draw(dt:number){
   el('tint').style.color=tint?palette[tint]:'';
   display('tint',tint?tint.toUpperCase():'SCAN');
   const cd=(game.weapon==='echo'?game.echoReady:game.pulseReady)-game.clock;display('charge',cd>0?cd.toFixed(1)+' S':'READY');
-  display('system',hangar?'SUIT ONLINE':game.tags+' / 2 TAGS');
+  display('system',hangar?'SUIT ONLINE':game.defeated+' / 3 RIVALS');
   display('hints',game.paused?'Resume when ready':hangar?'Tell Vector when to launch':result?'Request another flight':game.guidance());
-  if(arena)display('alert',game.shieldUntil>game.clock?'SHIELD ACTIVE':game.warning?'⚠  RING IMPACT  /  '+Math.max(0,game.nextImpact-game.elapsed).toFixed(1)+' S':game.exposedUntil>game.clock?'EXPOSED  /  '+(game.exposedUntil-game.clock).toFixed(1)+' S':'');
-  if(result){display('outcome',p==='won'?'Comet tagged.':'Flight ended.');display('score',game.tags+'/2 tags   ·   '+game.elapsed.toFixed(1)+'s   ·   '+game.shieldSaves+' shield saves')}
+  if(arena)display('alert',game.shieldUntil>game.clock?'SHIELD ACTIVE':game.warning?game.rival.attack.toUpperCase()+' · GUARD NOW / '+Math.max(0,game.nextImpact-game.elapsed).toFixed(1)+' S':game.exposedUntil>game.clock?'EXPOSED  /  '+(game.exposedUntil-game.clock).toFixed(1)+' S':'');
+  if(result){display('outcome',p==='won'?'Sector clear.':'Flight ended.');display('score',game.defeated+'/3 rivals   ·   '+game.tags+' damage   ·   '+game.elapsed.toFixed(1)+'s   ·   '+game.shieldSaves+' shield saves')}
   if(performance.now()>radioEnd)display('radio','');if(performance.now()>captionEnd)display('status','');
 }
-Object.defineProperty(window,'redline',{value:Object.freeze({get sceneReady(){return sceneReady},get captureStream(){return sound.captureStream},snapshot:()=>({...game.snapshot(),phase:game.phase,tags:game.tags,hull:game.hull,speed:game.speed,elapsed:game.elapsed,clock:game.clock,paused:game.paused,following:game.following,shieldSaves:game.shieldSaves,event:game.event,lastEventTime:game.lastEventTime,warning:game.warning,exposedUntil:game.exposedUntil,targets:[...game.targets]})})});
+Object.defineProperty(window,'redline',{value:Object.freeze({get sceneReady(){return sceneReady},get captureStream(){return sound.captureStream},snapshot:()=>({...game.snapshot(),phase:game.phase,tags:game.tags,health:game.health,guard:game.guard,defeated:game.defeated,maneuver:game.maneuver,shellClosed:game.shellClosed,hull:game.hull,speed:game.speed,elapsed:game.elapsed,clock:game.clock,paused:game.paused,following:game.following,shieldSaves:game.shieldSaves,event:game.event,lastEventTime:game.lastEventTime,warning:game.warning,exposedUntil:game.exposedUntil,targets:[...game.targets]})})});
 let last=performance.now(),carry=0;
 function frame(now:number){const dt=Math.max(0,Math.min(.35,(now-last)/1000));last=now;carry+=dt;while(carry>=1/60){game.tick(1/60);carry-=1/60}draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-
-

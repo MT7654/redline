@@ -1,7 +1,7 @@
 // The resolver can propose only controls exposed by the suit. Game.commands owns execution.
-const targets = ['comet', 'selected', 'last_rival_speaker', 'next', 'contact1', 'contact2', 'contact3', 'leftmost', 'rightmost'];
+const targets = ['comet', 'cinderwing', 'vesper', 'selected', 'last_rival_speaker', 'next', 'contact1', 'contact2', 'contact3', 'leftmost', 'rightmost'];
 const controls = {
-  launch: [], brake: [], break: [], turn: [], shield: [], status: [], help: [], pause: [], resume: [], restart: [],
+  launch: [], brake: [], break: [], turn: [], shield: [], guardStatus: [], status: [], help: [], pause: [], resume: [], restart: [],
   speed: ['hover','slow','cruise','boost'], lock: [...targets,'all'], follow: targets,
   bank: ['left','right'], lane: ['up','down'], color:['cyan','amber','violet'], select: ['pulse','missile','blast','echo'], fire: ['current','pulse','missile','blast','echo'],
 };
@@ -14,6 +14,7 @@ const schema = {type:'object',additionalProperties:false,required:['steps'],prop
 const instructions = `You translate a pilot's words into the controls of Redline, an orbital arcade game. The pilot need not know any control name. First understand the intended result of EACH clause, then choose the available suit controls that accomplish all those results in spoken order. Prefer a reasonable supported interpretation. Return a plan with one to three steps. Include each explicitly requested action even if the state already satisfies it, so the suit can confirm it. Use previousSuccessfulControl to resolve follow-ups such as "make that all of them".
 
 What the pilot sees and how the hardware works:
+• In the hunt the rival roster is Comet, Cinderwing (the winged demon) and Vesper (the space alien). Use named target arguments for specific rivals; use selected for an unnamed enemy. Shield/guard, block, brace or raise the barrier deploy the same defense. If the pilot asks how much guard charge remains, use guardStatus without activating anything. For hull, rival health, hit points or mission progress use status. Never invent a measurement or automatically fire when only asked to target or follow.
 • Input is speech recognition text. First determine whether the speaker is actually asking the suit to do something in this arcade encounter. An unrelated real-life activity, even one involving motion, is unsupported. Never reinterpret ordinary travel, purchases, conversations or chores as suit controls. "Order a cab" does not mean launch or restart. Consider a plausible misheard flight term only when the rest of the sentence and current phase support it. Never infer a weapon discharge from a lone soundalike.
 • The visor draws a targeting bracket on each designated craft. Mark, paint, box, designate, put a reticle on, or highlight a contact all mean lock. Contacts, signatures, returns, blips, copies, holograms, and Comets can all refer to the visible ships. Universal or collective requests designate the whole set in ONE operation, lock.all. A group lock does not reveal authenticity or change pursuit. Follow instead steers the suit behind ONE contact. "Put them all on my HUD and move to starboard" yields lock.all then bank.right.
 • Throttle at idle, killing thrust, parking or holding position uses speed.hover. Full power uses speed.boost. Letting someone overtake uses brake. Separation of speed, targeting and flight means these requests can be combined.
@@ -27,7 +28,7 @@ function sanitizeState(raw={}) {
   if(!raw || typeof raw!=='object')return null;
   const ref=value=>['contact1','contact2','contact3'].includes(value)?value:null;
   if(!phases.includes(raw.phase))return null;
-  return {phase:raw.phase, paused:raw.paused===true, previousSuccessfulControl:tokens.includes(raw.lastControl)?raw.lastControl:null,
+  return {phase:raw.phase, rival:['comet','cinderwing','vesper'].includes(raw.rival)?raw.rival:null, paused:raw.paused===true, previousSuccessfulControl:tokens.includes(raw.lastControl)?raw.lastControl:null,
     currentLock:ref(raw.selected), following:ref(raw.following),
     lastSpeaker:ref(raw.lastSpeaker), activeContacts:Array.isArray(raw.targets)?raw.targets.slice(0,3).map(ref).filter(Boolean):[],
     equipped:controls.select.includes(raw.weapon)?raw.weapon:'pulse', realContactExposed:raw.exposed===true, speed:controls.speed.includes(raw.speed)?raw.speed:null};

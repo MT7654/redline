@@ -192,6 +192,14 @@ try {
         const wait=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
         for(let i=0;i<400&&!window.redline?.sceneReady;i++)await wait();
         const control=id=>document.getElementById(id);
+        window.attackCaptions=[];
+        addEventListener('redline-copilot',({detail:c})=>{
+          if(c.event==='start')window.attackCaptions.push({id:c.id,text:c.text,caption:control('copilot').textContent});
+        });
+        control('dev-toggle').click();
+        for(let i=0;i<300&&!performance.getEntriesByType('resource').some(r=>r.name.endsWith('/audio/vector.mp3'));i++)await wait();
+        await new Promise(done=>setTimeout(done,600));
+        control('dev-toggle').click();
         control('settings-btn').click();
         if(control('settings').hidden)throw Error('Flight settings unavailable');
         const select=async(id,value)=>{
@@ -213,8 +221,13 @@ try {
       assert.equal(states.at(-1).colors.missile,'violet');
       assert.equal(states.at(-1).colors.blast,'amber');
       assert.equal(states.at(-1).picker,'violet');
+      const captions=await page.evaluate('window.attackCaptions');
+      for(const color of ['violet','amber']){
+        const cue=captions.find(c=>c.id===color);
+        assert.ok(cue?.caption?.includes(cue.text)&&cue.text.length>0,'Visible caption for '+color);
+      }
       await page.screenshot(path.join(output,'loadout.png'));
-      rows.push({name:'Real browser loadout and color settings persist across equipment changes',pass:true,states});
+      rows.push({name:'Real browser loadout and color settings persist across equipment changes',pass:true,states,captions});
     }catch(error){rows.push({name:'Real browser loadout',pass:false,error:error.message});process.exitCode=1;}
     finally{await page.close();}
   }

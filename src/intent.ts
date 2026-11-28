@@ -10,6 +10,9 @@ const immediate: [RegExp,Action][] = [
   [/^(?:cruise|cruising speed)$/, {verb:'speed',arg:'cruise'}],
   [/^(?:break away|stop following|disengage pursuit)$/, {verb:'break'}],
   [/^(?:shield(?:s)?(?: up)?|raise (?:the |my )?shields?)$/, {verb:'shield'}],
+  [/^(?:guard(?: up| now)?|(?:activate|engage|raise|use) (?:(?:the|my|our) )?(?:guard|barrier)|block(?: (?:it|that|now|the shot))?|defend(?: me| now)?|brace(?: for impact)?)$/, {verb:'shield'}],
+  [/^(?:(?:check|report|show|what(?:'s| is)) (?:my |our |the )?(?:guard|shield|barrier)(?: (?:meter|status|charge|energy|level|percentage))?|(?:guard|shield|barrier) (?:meter|status|charge|energy|level|percentage)|how much (?:guard|shield)(?: energy| charge)? (?:is left|do (?:i|we) have)(?: left)?)$/, {verb:'guardStatus'}],
+  [/^(?:(?:(?:check|report|show|what(?:'s| is)) )?(?:(?:the|his|their|its|my) )?(?:(?:rival|enemy|target|comet|cinderwing|vesper)(?:'s)? )?(?:health|hit points|hp|hull)(?: status)?|how much health (?:does (?:he|it|the (?:enemy|rival|target)) have|is left)(?: left)?)$/, {verb:'status'}],
   [/^(?:reveal (?:the real (?:one|comet)|him)|echo (?:scan|pulse)|scan for holograms)$/, {verb:'fire',arg:'echo'}],
   [/^(?:fire|shoot)$/, {verb:'fire'}], [/^(?:turn around|reverse course)$/, {verb:'turn'}],
   [/^(?:switch (?:targets?|contacts?)|next target)$/, {verb:'lock',arg:'next'}],
@@ -44,7 +47,9 @@ function quickClause(line:string):Action|Action[]|undefined {
   const word=target[2].replace(/^the /,'');
   const arg=/^(?:all|every)(?:(?: the)? (?:contacts?|targets?|comets?|copies|clones?|holograms?))?$/.test(word)?'all':
     /^(?:one|rival|pilot) (?:who|that) (?:just )?spoke$/.test(word)?'last_rival_speaker':
-    /^(?:real )?comet$/.test(word)?'comet':/^(?:him|it|my target|selected target)$/.test(word)?'selected':undefined;
+    /^(?:real )?comet$/.test(word)?'comet':/^(?:cinder ?wing|demon|winged demon)$/.test(word)?'cinderwing':
+    /^(?:vesper|space alien|alien)$/.test(word)?'vesper':
+    /^(?:him|her|it|enemy|current enemy|rival|my target|target|selected target)$/.test(word)?'selected':undefined;
   return arg&&(arg!=='all'||verb==='lock')?{verb,arg}:undefined;
 }
 // Whole-clause matching keeps negation, qualifications and unfamiliar phrasing on the semantic path.
@@ -70,7 +75,7 @@ export async function resolvePilotIntent(text:string,game:Game,context:Snapshot)
   const number=(target:string|null|undefined)=>target==='comet'?'contact1':target==='decoy1'?'contact2':target==='decoy2'?'contact3':null;
   try{
     const response=await fetch('/api/voice/intent',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:correctedText??text,state:{phase:state.phase,selected:number(state.selected),following:number(state.following),
+      body:JSON.stringify({text:correctedText??text,state:{phase:state.phase,rival:state.rival,selected:number(state.selected),following:number(state.following),
         lastSpeaker:number(state.lastSpeaker),targets:state.targets?.map(number),weapon:state.weapon,speed:state.speed,
         exposed:state.exposed,paused:state.paused,lastControl:state.lastControl&&state.lastControl.verb+(state.lastControl.arg?'.'+state.lastControl.arg:'')}}),signal:AbortSignal.timeout(7200)});
     if(!response.ok)return {actions:[],feedback:'unavailable',source:'unavailable'};

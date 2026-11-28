@@ -27,6 +27,7 @@ function helpFor(phase?: string): CueId {
   return 'pursuit';
 }
 function issue(message:string):CueId {
+  if(/guard.*(?:recharg|low|empty|insufficient)|(?:low|insufficient).*guard/i.test(message))return 'guardLow';
   if(/recharg|cooldown/i.test(message))return 'cooling';
   if(/target|lock|no rival|no contact/i.test(message))return 'noTarget';
   if(/unknown|which|clarif|what did/i.test(message))return 'clarify';
@@ -51,16 +52,25 @@ export function confirmationCues(actions:PilotAction[], raw:unknown,phase?:strin
       case 'help':{
         const advice=step.message;
         out.push(/resume/i.test(advice)?'pauseHelp':/launch|leave the bay/i.test(advice)?'bayHelp':
-          /another flight/i.test(advice)?'replayHelp':/shield|impact/i.test(advice)?'incoming':
+          /another flight/i.test(advice)?'replayHelp':/shield|before impact/i.test(advice)?'huntIncoming':
+          /guard|hunt|enemy|rival|missile|acquire a contact|cinderwing|vesper/i.test(advice)?'huntHelp':
           /identify|echo/i.test(advice)?'split':/your target/i.test(advice)?'exposed':helpFor(phase));
         break;
       }
+      case 'health':
+      case 'guardStatus':
       case 'status':{
+        const hp=step.message.match(/rival health\s+(\d)\s+(?:of|\/)\s+(\d)/i);
+        const charge=step.message.match(/guard\s+(\d+)\s*(?:percent|%)/i);
+        const hpCue=hp&&('health'+hp[1]+'Of'+hp[2]);
+        const guardCue=charge&&('guard'+charge[1]);
+        if(hpCue&&Object.hasOwn(clips,hpCue))out.push(hpCue as CueId);
+        if(guardCue&&Object.hasOwn(clips,guardCue))out.push(guardCue as CueId);
         const hull=step.message.match(/hull\D*([0-3])/i)?.[1];
         const tags=step.message.match(/([0-2])(?:\s*\/\s*2)?\s*tags?/i)?.[1];
         if(hull)out.push(('hull'+hull) as CueId);
         if(tags)out.push(('tags'+tags) as CueId);
-        if(!hull && !tags)out.push('acknowledged');
+        if(!hull && !tags && !hp && !charge)out.push('acknowledged');
         break;
       }
       case 'speed':out.push(arg && ['boost','cruise','slow','hover'].includes(arg)?arg as CueId:'acknowledged');break;

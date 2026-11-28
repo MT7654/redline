@@ -11,8 +11,10 @@ export function parseSpokenControls(text:string):Action[] {
     .replace(/\b(?:lockon|lockon to)\b/g,'lock on')
     .split(/\s+(?:and then|and|then)\s+|[.,;!?]+/).map(s=>s.trim()).filter(Boolean);
   return clauses.map(p=>{
-    const arg=/spoke|speak|speaker|talked|talking|heard/.test(p)?'last_rival_speaker':/switch targets|next/.test(p)?'next':/comet|real|genuine/.test(p)?'comet':'selected';
+    const arg=/spoke|speak|speaker|talked|talking|heard/.test(p)?'last_rival_speaker':/switch targets|next/.test(p)?'next':/cinder ?wing|demon/.test(p)?'cinderwing':/vesper|alien/.test(p)?'vesper':/comet|real|genuine/.test(p)?'comet':'selected';
     if(/\b(?:don't|do not|never)\b/.test(p))return {verb:'unknown'};
+    if(/\b(?:guard|shield|barrier)\b/.test(p)&&/\b(?:how much|how full|status|charge|energy|percentage|level|left)\b/.test(p))return {verb:'guardStatus'};
+    if(/\b(?:health|hit points|hull)\b/.test(p))return {verb:'status'};
     if(/\b(?:again|restart|replay|rematch)\b/.test(p))return {verb:'restart'};
     if(/\b(?:blast off|take off|lift off|liftoff)\b|^launch(?: the suit)?$/.test(p))return {verb:'launch'};
     if(/\bbrake\b|let .*?(?:pass|past|by|overtake)|ease off/.test(p))return {verb:'brake'};
@@ -20,7 +22,7 @@ export function parseSpokenControls(text:string):Action[] {
     if(/break away|cancel|stop following/.test(p))return {verb:'break'};
     if(/\b(?:follow|chase|pursue|track|tail)\b|stay with|after him|on his tail/.test(p))return {verb:'follow',arg};
     if(/\block\b|switch targets|target (?:the|comet)|acquire/.test(p))return {verb:'lock',arg};
-    if(/\bshield(?:s)?\b/.test(p))return {verb:'shield'};
+    if(/\b(?:shields?|guard|block|barrier|defend|brace)\b/.test(p))return {verb:'shield'};
     const namedAttack=/\b(?:pulse ray|pulse missile)\b/.test(p)?'pulse':/\bmissiles?\b/.test(p)?'missile':/\benergy blast\b/.test(p)?'blast':null;
     if(namedAttack&&/^(?:select|switch to|equip|arm|fire|shoot|launch)\b/.test(p))return {verb:/^(?:fire|shoot|launch)\b/.test(p)?'fire':'select',arg:namedAttack};
     if(/select|switch to|equip|arm (?:the |a )?(?:pulse|echo)/.test(p))return {verb:'select',arg:/echo/.test(p)?'echo':/pulse/.test(p)?'pulse':'unknown'};

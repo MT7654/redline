@@ -112,7 +112,7 @@ try{
   }
   await state(s=>s.selected==='comet');
   await at(11);await input(arsenal?'ray':'fire',arsenal?'Fire a pulse ray':'Fire Pulse');await state(s=>s.tags===1);
-  await delay(300);
+  await delay(arsenal?1600:300);
   if(!first){
     await input('brake','Slow down and let him pass');
     await state(s=>s.following===null&&s.speed==='slow',7000);

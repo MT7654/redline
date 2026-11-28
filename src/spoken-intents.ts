@@ -16,7 +16,7 @@ export type SpeechTurn = {
   snapshot:VoiceSnapshot; onset:number; end:number; transcript:string;
   partial?:string; changedAt?:number; early?:PilotAction[]; complete?:boolean;
 };
-const rapidPhrase = /^(?:status|systems check|shield(?:s)? up|raise (?:my |the )?shields?|full boost|full throttle|slow down|hover|brake|pause|(?:chase|follow) comet|lock (?:on ?to|on) comet)(?:[.!])?$/i;
+const rapidPhrase = /^(?:status|systems check|guard status|guard up|shield(?:s)? up|raise (?:my |the )?(?:guard|shields?)|full boost|full throttle|slow down|hover|brake|pause|(?:chase|follow) (?:comet|cinderwing|vesper)|lock (?:on ?to|on) (?:comet|cinderwing|vesper))(?:[.!])?$/i;
 const controls = (actions:PilotAction[]|undefined) => actions?.length && actions.length<=3 && actions.every(a=>a && a.verb!=='unknown') ? actions : [];
 function sameCommand(a:PilotAction,b:PilotAction) { return a.verb===b.verb && a.arg===b.arg; }
 

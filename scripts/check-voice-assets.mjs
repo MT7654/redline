@@ -66,9 +66,10 @@ await writeFile(join(output,'report.json'),JSON.stringify({model:'inworld-tts-2'
 console.log(rows.length+' final MP3 cue slices checked. '+pos.toFixed(1)+'-second stereo audition.');
 if(process.argv.includes('--transcribe')){
   if(!process.env.INWORLD_API_KEY)throw Error('INWORLD_API_KEY is needed for the requested independent transcription check.');
-  const selected=['vector-ready','vector-boost','vector-incoming','vector-noTarget','vector-missileSelected','vector-missile','vector-blastSelected','vector-blast','vector-cyan','vector-amber','vector-violet','comet-launch','comet-split','comet-win'];
+  const selected=['vector-ready','vector-boost','vector-incoming','vector-noTarget','vector-missileSelected','vector-missile','vector-blastSelected','vector-blast','vector-cyan','vector-amber','vector-violet','comet-launch','comet-split','comet-win','vector-cometWarning','vector-cinderwingWarning','vector-vesperWarning','vector-guardLow','vector-guard60','vector-health2Of5'];
   const transcripts=[];
-  const words=s=>s.toLowerCase().replace(/\bok\b/g,'okay').replace(/\bcolour\b/g,'color').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+  const numbers={2:'two',5:'five',60:'sixty'};
+  const words=s=>s.toLowerCase().replace(/\bok\b/g,'okay').replace(/\bcolour\b/g,'color').replace(/\bcinder wing\b/g,'cinderwing').replace(/\bvesper['’]s firing\b/g,'vesper is firing').replace(/\b(?:2|5|60)\b/g,n=>numbers[n]).replace(/%/g,' percent').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
   const transcriptPath=join(output,'transcription.json');
   const previous=await readFile(transcriptPath,'utf8').then(JSON.parse).catch(error=>{
     if(error.code==='ENOENT')return {};

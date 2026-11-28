@@ -10,12 +10,18 @@ add('bay','launch','blast off','lift off','take off','launch the suit','launch')
 add('flight','boost','full boost','full throttle','full speed','speed up','boost');
 add('flight','brake','slow down','let him pass','ease off the throttle','brake');
 add('flight','hover','hover');add('flight','cruise','cruise');
-add('flight','shield','shield up','shields up','raise the shield','shield');
+add('flight','shield','shield up','shields up','raise the shield','shield','guard up','raise my guard','block it','brace for impact');
+add('flight','guardStatus','guard status','guard level','guard charge','check my guard');
+add('any','health','enemy health','rival health','target health');
 add('flight','turn','turn around','reverse course');
 add('flight','break','break away','stop following');
 add('flight','bank.left','bank left','veer left');add('flight','bank.right','bank right','veer right');
 add('flight','follow','chase comet','follow comet','pursue comet');
 add('flight','lock','lock onto comet','lock on to comet','lock on comet','acquire comet');
+for(const rival of ['cinderwing','vesper']){
+  add('flight','lock.'+rival,'lock onto '+rival,'lock on to '+rival,'target '+rival,'acquire '+rival);
+  add('flight','follow.'+rival,'chase '+rival,'follow '+rival,'pursue '+rival);
+}
 add('flight','lock.all','lock onto all comets','lock into all comets','lock in to all comets','mark all contacts');
 add('flight','lock.next','switch targets','next target');
 add('flight','echo','fire echo','shoot echo');add('flight','pulse','fire pulse','shoot pulse');

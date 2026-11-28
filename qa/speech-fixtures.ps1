@@ -30,6 +30,8 @@ $phrases = [ordered]@{
   secondContact = 'Lock onto contact two.'
   violetMissile = 'Fire a violet missile.'
   orangeBlast = 'Shoot an orange energy blast.'
+  equipViolet = 'Select a violet missile.'
+  equipAmber = 'Select an orange energy blast.'
 }
 try {
   foreach ($entry in $phrases.GetEnumerator()) {

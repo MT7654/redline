@@ -278,5 +278,190 @@
     "text": "Say again for another flight.",
     "offset": 68.00510416666667,
     "duration": 1.2304375
+  },
+  "cometAcquired": {
+    "text": "Comet acquired. Track his engine trail.",
+    "offset": 69.29054166666667,
+    "duration": 1.7998333333333334
+  },
+  "cinderwingAcquired": {
+    "text": "Cinderwing acquired. Watch those wings.",
+    "offset": 71.145375,
+    "duration": 1.679
+  },
+  "vesperAcquired": {
+    "text": "Vesper acquired. Watch the return signal.",
+    "offset": 72.879375,
+    "duration": 1.8969375
+  },
+  "cometWarning": {
+    "text": "Comet has a shot. Raise your guard.",
+    "offset": 74.8313125,
+    "duration": 1.6731666666666667
+  },
+  "cinderwingWarning": {
+    "text": "Cinderwing is charging. Guard now.",
+    "offset": 76.55947916666666,
+    "duration": 1.4681458333333333
+  },
+  "vesperWarning": {
+    "text": "Vesper is firing. Guard now.",
+    "offset": 78.082625,
+    "duration": 1.5165833333333334
+  },
+  "huntIncoming": {
+    "text": "Incoming fire. Raise your guard.",
+    "offset": 79.65420833333333,
+    "duration": 1.4004375
+  },
+  "guardLow": {
+    "text": "Guard energy low.",
+    "offset": 81.10964583333333,
+    "duration": 0.795
+  },
+  "huntHelp": {
+    "text": "Lock your target. Fire when ready. Guard against incoming fire.",
+    "offset": 81.95964583333334,
+    "duration": 3.1561666666666666
+  },
+  "huntWin": {
+    "text": "Hunt complete. All three rivals cleared.",
+    "offset": 85.1708125,
+    "duration": 1.97425
+  },
+  "rivalCleared": {
+    "text": "Rival cleared. Scanning ahead.",
+    "offset": 87.2000625,
+    "duration": 1.4526875
+  },
+  "health0Of3": {
+    "text": "Rival health, zero of three.",
+    "offset": 88.70775,
+    "duration": 1.4478125
+  },
+  "health1Of3": {
+    "text": "Rival health, one of three.",
+    "offset": 90.2105625,
+    "duration": 1.1688958333333332
+  },
+  "health2Of3": {
+    "text": "Rival health, two of three.",
+    "offset": 91.43445833333334,
+    "duration": 1.18925
+  },
+  "health3Of3": {
+    "text": "Rival health, three of three.",
+    "offset": 92.67870833333333,
+    "duration": 1.2048333333333334
+  },
+  "health0Of4": {
+    "text": "Rival health, zero of four.",
+    "offset": 93.93854166666667,
+    "duration": 1.3342916666666667
+  },
+  "health1Of4": {
+    "text": "Rival health, one of four.",
+    "offset": 95.32783333333333,
+    "duration": 1.0129166666666667
+  },
+  "health2Of4": {
+    "text": "Rival health, two of four.",
+    "offset": 96.39575,
+    "duration": 1.2206666666666666
+  },
+  "health3Of4": {
+    "text": "Rival health, three of four.",
+    "offset": 97.67141666666667,
+    "duration": 1.316625
+  },
+  "health4Of4": {
+    "text": "Rival health, four of four.",
+    "offset": 99.04304166666667,
+    "duration": 1.1485
+  },
+  "health0Of5": {
+    "text": "Rival health, zero of five.",
+    "offset": 100.24654166666667,
+    "duration": 1.525875
+  },
+  "health1Of5": {
+    "text": "Rival health, one of five.",
+    "offset": 101.82741666666666,
+    "duration": 1.2588541666666666
+  },
+  "health2Of5": {
+    "text": "Rival health, two of five.",
+    "offset": 103.14127083333334,
+    "duration": 1.189
+  },
+  "health3Of5": {
+    "text": "Rival health, three of five.",
+    "offset": 104.38527083333334,
+    "duration": 1.2121875
+  },
+  "health4Of5": {
+    "text": "Rival health, four of five.",
+    "offset": 105.65245833333333,
+    "duration": 1.2330416666666666
+  },
+  "health5Of5": {
+    "text": "Rival health, five of five.",
+    "offset": 106.9405,
+    "duration": 1.2601875
+  },
+  "guard0": {
+    "text": "Guard energy, zero percent.",
+    "offset": 108.2556875,
+    "duration": 1.2993958333333333
+  },
+  "guard10": {
+    "text": "Guard energy, ten percent.",
+    "offset": 109.61008333333334,
+    "duration": 1.2026666666666668
+  },
+  "guard20": {
+    "text": "Guard energy, twenty percent.",
+    "offset": 110.86775,
+    "duration": 1.279875
+  },
+  "guard30": {
+    "text": "Guard energy, thirty percent.",
+    "offset": 112.202625,
+    "duration": 1.2444166666666667
+  },
+  "guard40": {
+    "text": "Guard energy, forty percent.",
+    "offset": 113.50204166666667,
+    "duration": 1.281125
+  },
+  "guard50": {
+    "text": "Guard energy, fifty percent.",
+    "offset": 114.83816666666667,
+    "duration": 1.3355
+  },
+  "guard60": {
+    "text": "Guard energy, sixty percent.",
+    "offset": 116.22866666666667,
+    "duration": 1.3167083333333334
+  },
+  "guard70": {
+    "text": "Guard energy, seventy percent.",
+    "offset": 117.600375,
+    "duration": 1.3944791666666667
+  },
+  "guard80": {
+    "text": "Guard energy, eighty percent.",
+    "offset": 119.04985416666666,
+    "duration": 1.2963541666666667
+  },
+  "guard90": {
+    "text": "Guard energy, ninety percent.",
+    "offset": 120.40120833333333,
+    "duration": 1.333625
+  },
+  "guard100": {
+    "text": "Guard energy, one hundred percent.",
+    "offset": 121.78983333333333,
+    "duration": 1.3621041666666667
   }
 }

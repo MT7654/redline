@@ -65,7 +65,27 @@ const lines = {
   bayHelp: 'Say blast off when ready.',
   pauseHelp: 'Say resume to continue.',
   replayHelp: 'Say again for another flight.',
+  cometAcquired: 'Comet acquired. Track his engine trail.',
+  cinderwingAcquired: 'Cinderwing acquired. Watch those wings.',
+  vesperAcquired: 'Vesper acquired. Watch the return signal.',
+  cometWarning: 'Comet has a shot. Raise your guard.',
+  cinderwingWarning: 'Cinderwing is charging. Guard now.',
+  vesperWarning: 'Vesper is firing. Guard now.',
+  huntIncoming: 'Incoming fire. Raise your guard.',
+  guardLow: 'Guard energy low.',
+  huntHelp: 'Lock your target. Fire when ready. Guard against incoming fire.',
+  huntWin: 'Hunt complete. All three rivals cleared.',
+  rivalCleared: 'Rival cleared. Scanning ahead.',
 };
+const countWords=['zero','one','two','three','four','five'];
+for(const maximum of [3,4,5]){
+  for(let current=0;current<=maximum;current++){
+    lines['health'+current+'Of'+maximum]='Rival health, '+countWords[current]+' of '+countWords[maximum]+'.';
+  }
+}
+for(const [i,amount] of ['zero','ten','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety','one hundred'].entries()){
+  lines['guard'+i*10]='Guard energy, '+amount+' percent.';
+}
 const directions = {
   ready: 'Warm, composed flight-deck welcome. A smile on the second sentence.',
   incoming: 'Urgent and precise. Stress the first two words, then give the advice calmly.',
@@ -139,14 +159,19 @@ function encode(name,pcm,rate) {
 }
 const clips={}, bank=[];
 let offset=0,bankRate=0;
-for(const [id,text] of Object.entries(lines)){
-  const {speech,sampleRate}=await take(id,text,'Vector');
+const entries=Object.entries(lines);
+for(let start=0;start<entries.length;start+=3){
+  const batch=entries.slice(start,start+3);
+  const takes=await Promise.all(batch.map(([id,text])=>take(id,text,'Vector')));
+  for(const [index,[id,text]] of batch.entries()){
+  const {speech,sampleRate}=takes[index];
   if(bankRate && bankRate!==sampleRate)throw Error('Inconsistent sample rates in Vector bank.');
   bankRate=sampleRate;
   const n=speech.length/2,gap=Math.round(sampleRate*.055);
   clips[id]={text,offset:offset/sampleRate,duration:n/sampleRate};
   bank.push(speech,Buffer.alloc(gap*2));
   offset+=n+gap;
+  }
 }
 encode('vector.mp3',Buffer.concat(bank),bankRate);
 for(const [id,{text}] of Object.entries(radio)){

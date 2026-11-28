@@ -24,19 +24,19 @@ try{
   if(!await wait(()=>b.evaluate("!('sceneReady' in window.redline)||window.redline.sceneReady"),20000))throw Error('Arena has not rendered');
   await b.evaluate(`window.probe={states:[],calls:[],ack:[],vad:[],game:[]};
     for(const [key,name] of Object.entries({states:'redline-voice',calls:'redline-pilot',ack:'redline-copilot',vad:'redline-voice-timing',game:'redline-event'})){
-      addEventListener(name,e=>{const item={...e.detail,t:performance.now()};window.probe[key].push(item);
+      addEventListener(name,e=>{const item={...e.detail,t:performance.now()};if(key==='ack')item.caption=document.querySelector('#copilot')?.textContent;window.probe[key].push(item);
         if(key==='calls')requestAnimationFrame(()=>item.frame=performance.now());
       });
     }
     document.querySelector('#listen').click();
   `);
   if(!await wait(()=>b.evaluate("probe.states.some(s=>s.state==='live')"),28000))throw Error('Voice did not start');
-  const play=async(key,{barge=false}={})=>{
+  const play=async(key,{barge=false,quietMs=650}={})=>{
     const wav=await readFile(path.join(tmpdir(),'redline-pilot-audio',key+'.wav'));
     const before=await snap(),counts=await b.evaluate('({calls:probe.calls.length,ack:probe.ack.length,game:probe.game.length,vad:probe.vad.length})');
     await b.evaluate('qaSpeak('+JSON.stringify(wav.toString('base64'))+')');
     await wait(()=>b.evaluate('probe.calls.length>'+counts.calls),7500);
-    await delay(barge?40:650);
+    await delay(barge?40:quietMs);
     const detail=await b.evaluate('('+((c)=>({
       acousticEnd:window.qaSpeechHistory.at(-1).acousticEnd,fixtureTiming:window.qaSpeechHistory.at(-1),calls:probe.calls.slice(c.calls),
       ack:probe.ack.slice(c.ack),game:probe.game.slice(c.game),vad:probe.vad.slice(c.vad),
@@ -54,10 +54,17 @@ try{
     return row;
   };
   const phonetic=mode==='phonetic'||mode==='near-launch';
-  const keys=mode==='rapid'?['release','accelerate','chase','status','accelerate','chase','status','accelerate','chase','status']:
+  const keys=mode==='loadout'?['equipViolet','equipAmber']:mode==='rapid'?['release','accelerate','chase','status','accelerate','chase','status','accelerate','chase','status']:
     mode==='near-launch'?['nearLaunch']:phonetic?['noLaunch','unrelated','nearLaunch']:['release','accelerate','fire','identity','fire','all','novel','hold','status'];
   for(const key of keys){
-    const observed=await play(key,{barge:key==='status'});
+    const observed=await play(key,{barge:key==='status',quietMs:mode==='loadout'?2900:650});
+    if(mode==='loadout'){
+      const color=key==='equipViolet'?'violet':'amber',weapon=key==='equipViolet'?'missile':'blast';
+      assert.deepEqual(observed.calls.at(-1)?.actions,[{verb:'select',arg:weapon},{verb:'color',arg:color}]);
+      assert.equal(observed.after.colors[weapon],color);
+      const cue=observed.ack.find(a=>a.id===color&&a.event==='start');
+      assert.ok(cue?.text&&cue.caption.includes(cue.text),'Color voice and visible caption');
+    }
     if(phonetic){
       assert.ok(observed.calls.length,'No provider transcript for '+key);
       if(key==='nearLaunch'){
@@ -71,7 +78,7 @@ try{
     if(key==='identity')await delay(150);
     if(key==='all'&&label!=='copilot-baseline')await b.screenshot(path.join(dir,'group-lock.png'));
   }
-  if(mode!=='rapid'&&!phonetic){
+  if(mode!=='rapid'&&!phonetic&&mode!=='loadout'){
     await play('echo');
     await wait(async()=>{const s=await snap();return s.exposedUntil>s.clock},3000);
     await play('fire');

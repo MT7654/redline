@@ -14,7 +14,7 @@ Redline serves its Blender-built gauntlet, Comet and transfer gantry as local GL
 | Pulse, Echo, shield and hull effects | `src/arena.ts`, `src/fields.ts`. World-space Pulse and Echo, visor-space armour and damage arcs. | Original reusable geometry, timing and materials. Created for Redline. |
 | Engines, suit feedback and warning audio | `src/audio.ts`. Synthesized with Web Audio at playback. | Original sound design for the game. |
 | Launch poster | `public/textures/launch-bay.webp`. | WebP conversion of the game-rendered cockpit at `evidence/hardware/01-hangar.png`. Uses the same Redline assets as the live scene. |
-| Vector copilot | `public/audio/vector.mp3`, `src/copilot-clips.json`. Mono MP3, 48 kHz. | 56 Inworld Fiona lines, generated with `inworld-tts-2` in balanced delivery mode. Acting cues give urgent warnings, calm flight confirmations and celebratory lines distinct deliveries. The game plays each response from the buffered file. Provider use follows the applicable Inworld account terms. |
+| Vector copilot | `public/audio/vector.mp3`, `src/copilot-clips.json`. Mono MP3, 48 kHz. | 93 Inworld Fiona lines, generated with `inworld-tts-2` in balanced delivery mode. Acting cues give urgent warnings, calm flight confirmations and celebratory lines distinct deliveries. The game plays each response from the buffered file. Provider use follows the applicable Inworld account terms. |
 | Comet radio | `public/audio/comet-launch.mp3`, `comet-split.mp3`, `comet-win.mp3`. Mono MP3, 48 kHz. | Three original takes of the supplied dialogue with Inworld's Chip catalog voice and `inworld-tts-2` in creative delivery mode. The direction moves from a dry opening question to a teasing challenge and a rueful concession. Provider use follows the applicable Inworld account terms. |
 
 ## Reproducing the voices
@@ -23,7 +23,7 @@ Install the locked dependencies with `npm ci` on Node 22.12 or later. Run `npm r
 
 The renderer uses the pinned `ffmpeg-static` binary. It trims leading silence, applies short edge fades, retains the native sample rate and encodes each output once. It gives Vector a small presence lift at 2.6 kHz and Comet a narrower radio tone. Per-take gain targets −18 and −19 LUFS respectively, with a −2 dBTP peak ceiling before encoding.
 
-Run `npm run audio:check` to decode and inspect all 59 shipped cues and rebuild the stereo audition. Add `-- --transcribe` to send fourteen representative excerpts of the encoded audio to Inworld STT for an independent word check, including all four missile and energy blast lines, all three attack colors and all three Comet calls. [Hear the audition](evidence/inworld-quality/audition.mp3) · [Per-cue measurements](evidence/inworld-quality/report.json) · [Transcriptions](evidence/inworld-quality/transcription.json)
+Run `npm run audio:check` to decode and inspect all 96 shipped cues and rebuild the stereo audition. Add `-- --transcribe` to send twenty representative excerpts of the encoded audio to Inworld STT for an independent word check, including all four missile and energy blast lines, all three attack colors, all three Comet calls, three rival warnings, and guard and health reports. [Hear the audition](evidence/inworld-quality/audition.mp3) · [Per-cue measurements](evidence/inworld-quality/report.json) · [Transcriptions](evidence/inworld-quality/transcription.json)
 
 ## Flight hardware inspection
 
@@ -63,3 +63,7 @@ The skate follows a curved flight path and leaves a two-layer exhaust trail. The
 ## In-flight camera inspection
 
 The camera turns through the engagement during a boost overtake and orbits Comet when the pilot changes heading. `qa/attack-framing.mjs` tested both viewport edges and the near plane against 2,338 unique opaque vertices of the loaded Blender hull. All 3,472 geometry samples across 44 maneuver and viewport combinations stayed in frame. The smallest measured silhouette was 67 CSS pixels wide and the nearest vertex was 6.84 scene units from the camera. The checks covered 1280×720, 1024×768, 390×844 and 844×390. The individual bounds are in `evidence/attacks/framing.json`.
+
+## Rival hunt
+
+Cinderwing and Vesper were modeled in Blender. Their editable scenes, reproducible build script and exported gameplay models are in art/ and public/models/. Cinderwing uses 6,660 triangles and Vesper uses 4,608. The renderer animates their fins, shell and incoming attacks during the encounter.

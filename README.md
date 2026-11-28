@@ -1,12 +1,12 @@
 # Redline — Orbital Pursuit
 
-Enable the microphone and tell Vector when to launch. Fly the suit in your own words. Tag Comet with a Pulse ray, guided missile or energy blast, scan the holograms with Echo, shield against ring impacts, then ask for a rematch. Ask Vector what to do next at any point.
+Enable the microphone and tell Vector when to launch. Fly the suit in your own words. Hunt three rivals in 150 seconds. Comet has three health pips and splits into holograms after the first hit. Cinderwing has four and dives at the suit. Vesper has five and protects its core with a shell. Echo reveals Comet and opens Vesper. Ask Vector what to do next at any point.
 
 ## How Redline uses Inworld
 
 **Pilot microphone.** When you enable the mic, the browser opens a WebRTC session with Inworld Realtime. Inworld's `inworld/inworld-stt-1` model streams the words it hears as you speak. Redline handles familiar controls locally and checks likely soundalikes against the current phase of flight. For a request like “put a bracket around every copy and cut the throttle to idle,” OpenAI interprets the Inworld transcript using the current suit state. The game validates each action before changing a lock, throttle setting or weapon. [Microphone session](src/voice.ts) · [Server-side authentication](server/worker.mjs) · [Command interpretation](src/intent.ts)
 
-**Copilot and rival voices.** We used Inworld's flagship `inworld-tts-2` to record both characters. Vector has a composed flight-deck delivery, while Comet has a teasing rival-pilot delivery. Vector uses the **Fiona** voice for 56 short confirmations, warnings and status lines. When a lock succeeds, the game plays the matching confirmation immediately from a buffered recording. Comet uses the **Chip** voice for three rival radio calls. These recordings ship with the game, so replaying a round uses no additional speech-synthesis credits. [Vector generation script](scripts/render-copilot.mjs) · [Voice asset credits](ASSETS.md)
+**Copilot and rival voices.** We used Inworld's flagship `inworld-tts-2` to record both characters. Vector has a composed flight-deck delivery, while Comet has a teasing rival-pilot delivery. Vector uses the **Fiona** voice for 93 short confirmations, warnings and status lines. When a lock succeeds, the game plays the matching confirmation immediately from a buffered recording. Comet uses the **Chip** voice for three rival radio calls. These recordings ship with the game, so replaying a round uses no additional speech-synthesis credits. [Vector generation script](scripts/render-copilot.mjs) · [Voice asset credits](ASSETS.md)
 
 ## Run
 
@@ -16,7 +16,7 @@ Use Node 22.12+ or Node 24. Install with `npm ci`, start with `npm run dev`, and
 
 Marking all contacts acquires a group lock. Each attack tags the primary contact. Say “fire a pulse ray” for a quick beam, “launch a missile” for a guided arc, or “shoot an energy blast” for a charged orb. You can also equip one first and say “fire” later. Each attack remembers its own color through the next round. Say “fire a violet missile,” “shoot an orange energy blast,” or choose a weapon and color in Flight settings. Blue, orange and purple also work as names for cyan, amber and violet. The three attacks share a recharge timer. Echo reveals the real rival, and an ordered scan and shot waits for the return. **Dev input** uses the same interpreter for typed testing.
 
-The chase camera tracks Comet through overtakes and turns. Braking lets him cross ahead of the suit while the camera keeps his hull in view. Flight settings include separate voice and radio levels for Vector and Comet, reduced motion and low graphics.
+The chase camera tracks Comet through overtakes and turns. Braking lets him cross ahead of the suit while the camera keeps his hull in view. A Pulse or missile hit takes one health pip. A direct energy blast takes two. A rival crossing the aim point can evade. Say “guard” when Vector warns of a strike. A guard costs 40 charge and regenerates at 12 points per second after a short delay. “Run it again” starts the next flight. Flight settings include separate voice and radio levels for Vector and Comet, reduced motion and low graphics.
 
 Completed transcripts also pass through a phase-aware soundalike check when exact controls do not match. For instance, the launch bay interprets “bas off” as “blast off”, and pursuit can recover “chase comment” as “chase Comet”. The visor shows the original and corrected words. A possible mishearing of the fire verb prompts for clarification. Run `node qa/speech-match.mjs` for the matching and near-miss cases.
 
