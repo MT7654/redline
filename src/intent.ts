@@ -65,7 +65,7 @@ export async function resolvePilotIntent(text:string,game:Game,context:Snapshot)
   const actions=quickPilotActions(text);
   if(actions.length)return {actions,source:'local'};
   const state=context.phase?context:{...game.snapshot(),...context};
-  const repair=repairPilotSpeech(text,state.phase);
+  const repair=repairPilotSpeech(text,state.phase,state);
   if(repair?.feedback)return {actions:[],feedback:repair.feedback,source:'phonetic'};
   const correctedText=repair?.text;
   if(correctedText){

@@ -1,4 +1,5 @@
 import { cleanPilotTranscript } from './copilot';
+import { repairPilotSpeech } from './speech-match';
 import type { PilotAction, VoiceSnapshot } from './voice';
 
 export type IntentResult = {actions:PilotAction[]; feedback?:string; source?:string;correctedText?:string};
@@ -31,11 +32,12 @@ function sameCommand(a:PilotAction,b:PilotAction) { return a.verb===b.verb && a.
 export class SpokenIntents {
   private ordered:Promise<void> = Promise.resolve();
   private pending=0;
-  private activePartial?:{item:string;turn:SpeechTurn};
+  private activePartial?:{item:string;turn:SpeechTurn;raw:string;matched:string;actions:PilotAction[]};
   private finished=new Set<string>();
   constructor(private hooks:Hooks,private connected:()=>boolean){}
   private applicable(turn:SpeechTurn) {
-    return this.connected() && this.hooks.snapshot().roundId===turn.snapshot.roundId;
+    const now=this.hooks.snapshot();
+    return this.connected() && now.roundId===turn.snapshot.roundId && now.rival===turn.snapshot.rival;
   }
   private dispatch(item:string,turn:SpeechTurn,actions:PilotAction[],route:string,source:string,intentMs=0,feedback?:string,correctedText?:string) {
     if(!this.applicable(turn))return;
@@ -52,31 +54,41 @@ export class SpokenIntents {
     // Inworld emits a revised hypothesis (e.g. "Stay tuned." followed by "Status.").
     if(delta===turn.partial)return;
     turn.partial=delta;turn.changedAt=performance.now();
-    if(this.applicable(turn))this.hooks.heard(cleanPilotTranscript(delta,turn.onset));
-    this.activePartial={item,turn};
+    this.activePartial=undefined;
+    if(!this.applicable(turn)||!this.hooks.quickActions)return;
+    const raw=cleanPilotTranscript(delta,turn.onset);
+    this.hooks.heard(raw);
+    let matched=raw,actions=controls(this.hooks.quickActions(raw));
+    if(!actions.length&&turn.snapshot.phase){
+      const repair=repairPilotSpeech(raw,turn.snapshot.phase,turn.snapshot);
+      if(!repair?.text)return;
+      matched=repair.text;actions=controls(this.hooks.quickActions(matched));
+    }
+    if(actions.length===1)this.activePartial={item,turn,raw,matched,actions};
   }
   onLocalSilence(quietMs=0) {
     const candidate=this.activePartial;
     if(!candidate || this.pending || !this.hooks.quickActions)return;
-    const {item,turn}=candidate;
+    const {item,turn,raw,matched,actions}=candidate;
     if(turn.early || turn.complete || performance.now()-(turn.changedAt??Infinity)<40 || !this.applicable(turn))return;
-    const text=cleanPilotTranscript(turn.partial||'',turn.onset);
-    const actions=controls(this.hooks.quickActions(text));
-    if(actions.length!==1)return;
     const action=actions[0];
+    const repaired=raw!==matched;
+    if(repaired&&(quietMs<100||turn.snapshot.paused||!raw.trim()))return;
     if(action.verb==='fire'){
       // Require a sentence-ended, explicitly named attack and an existing lock.
-      // Bare fire, soundalikes and revised or unfinished wording use the final.
+      // The verb must be explicit even when the weapon name needs repair.
       const s=turn.snapshot;
       if(quietMs<180||performance.now()-(turn.changedAt??Infinity)<100||
-        !/^(?:fire|shoot|launch) (?:an? |the )?(?:pulse(?: ray)?|(?:guided )?missile|energy blast)[.!]$/i.test(text)||
+        !/^(?:fire|shoot|launch)\b/i.test(raw)||!/[.!]$/.test(raw)||
+        !/^(?:fire|shoot|launch) (?:an? |the )?(?:pulse(?: ray)?|(?:guided )?missile|energy blast)[.!]?$/i.test(matched)||
         !s.selected||!s.locked?.some(target=>target===s.selected)||
         !['pursuit','split'].includes(s.phase??'')||s.paused)return;
-    }else if(!streamable(action,text))return;
-    turn.transcript=text;turn.early=actions;
+    }else if(!streamable(action,matched))return;
+    turn.transcript=raw;turn.early=actions;
+    if(repaired)this.hooks.heard(raw+' → '+matched);
     this.activePartial=undefined;
     window.dispatchEvent(new CustomEvent('redline-voice-timing',{detail:{event:'stable_partial',itemId:item,at:performance.now()}}));
-    this.dispatch(item,turn,actions,'quick-stream','inworld-stt-quick');
+    this.dispatch(item,turn,actions,repaired?'similarity-stream':'quick-stream',repaired?'phonetic':'inworld-stt-quick',0,undefined,repaired?matched:undefined);
     turn.afterEarly=this.hooks.snapshot();
   }
   final(item:string,turn:SpeechTurn,text:string) {

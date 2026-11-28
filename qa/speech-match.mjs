@@ -10,6 +10,8 @@ const tests=[
   ['Bas off and give me some altitude','hangar',{text:'blast off then give me some altitude'}],
   ["Don't bas off",'hangar',{feedback:'hold'}],['Do not blast off','hangar',{feedback:'hold'}],
   ['Hire Pulse','split',{feedback:'clarify'}],['Fire pullse','pursuit',{text:'fire pulse'}],
+  ['Pulse','pursuit',{feedback:'clarify'}],['Fire pols','pursuit',{text:'fire pulse'}],
+  ['Gard up','pursuit',{text:'guard up'}],['Fire balls','pursuit',undefined],
   ['When I say bas off','hangar',undefined],['Blast office','hangar',undefined],['Pass off','hangar',undefined],
   ['Take the bus home','hangar',undefined],['Bas off','split',undefined],['firepower','split',undefined],
 ];

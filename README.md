@@ -18,7 +18,7 @@ Marking all contacts acquires a group lock. Each attack tags the primary contact
 
 The chase camera tracks Comet through overtakes and turns. Braking lets him cross ahead of the suit while the camera keeps his hull in view. A Pulse or missile hit takes one health pip. A direct energy blast takes two. A rival crossing the aim point can evade. Say “guard” when Vector warns of a strike. A guard costs 40 charge and regenerates at 12 points per second after a short delay. “Run it again” starts the next flight. Flight settings include separate voice and radio levels for Vector and Comet, reduced motion and low graphics.
 
-Completed transcripts also pass through a phase-aware soundalike check when exact controls do not match. For instance, the launch bay interprets “bas off” as “blast off”, and pursuit can recover “chase comment” as “chase Comet”. The visor shows the original and corrected words. A possible mishearing of the fire verb prompts for clarification. Run `node qa/speech-match.mjs` for the matching and near-miss cases.
+When exact controls do not match, Redline checks stable streaming transcripts and final transcripts for soundalikes. A 60% similarity score puts a phrase on the candidate list. A match must also fit the flight state and beat the next distinct action before it can run early. A shot requires an explicit firing verb, a recognizable weapon and an existing lock to run early. For instance, the launch bay interprets “bas off” as “blast off”, and pursuit can recover “chase comment” as “chase Comet”. The visor shows the original and corrected words. A possible mishearing of the fire verb prompts for clarification. Run `node qa/speech-match.mjs` for the matching and near-miss cases.
 
 ## Build and verify
 

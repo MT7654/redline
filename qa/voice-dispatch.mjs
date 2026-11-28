@@ -34,6 +34,22 @@ try{
   assert.equal(quickCalls.length,2);
   streaming.onLocalSilence(210);streaming.final('aimed',aimed,'Fire Pulse.');
   assert.equal(quickCalls.length,3);assert.deepEqual(quickCalls.at(-1).steps,[{verb:'fire',arg:'pulse'}]);
+  const fuzzy=[];
+  const fuzzyState={roundId:1,selected:'comet',lastSpeaker:null,rival:'comet',phase:'pursuit',locked:['comet']};
+  const stream=new SpokenIntents({snapshot:()=>fuzzyState,quickActions:quickPilotActions,heard:()=>{},
+    command:steps=>{fuzzy.push(...steps);return {ok:true}}},()=>true);
+  for(const [raw,final,phase,expected] of [
+    ['Bas off.','Blast off.','hangar','launch'],['Chase comment.','Chase Comet.','pursuit','follow'],
+    ['Gard up.','Guard up.','pursuit','shield'],['Fire pols.','Fire Pulse.','pursuit','fire'],
+  ]){
+    fuzzyState.phase=phase;const t={...turn(),snapshot:{...fuzzyState}};const n=fuzzy.length;
+    stream.partial(raw,t,raw);await delay(115);stream.onLocalSilence(220);
+    assert.equal(fuzzy[n]?.verb,expected,raw);stream.final(raw,t,final);assert.equal(fuzzy.length,n+1);
+  }
+  for(const raw of ['Hire Pulse.','Pulse.','Do not fire pols.','Fire balls.','Take the bus home.']){
+    const n=fuzzy.length;stream.partial(raw,{...turn(),snapshot:{...fuzzyState}},raw);
+    await delay(115);stream.onLocalSilence(220);assert.equal(fuzzy.length,n,raw);
+  }
   const shield=turn();
   turns.partial('s',shield,'Shield');turns.onLocalSilence();assert.equal(calls.length,0);
   turns.partial('s',shield,'Shield up.');await delay(165);turns.onLocalSilence();

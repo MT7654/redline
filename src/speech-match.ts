@@ -1,4 +1,4 @@
-import type {Phase} from './game';
+import type {Phase,Snapshot} from './game';
 
 type Domain='bay'|'flight'|'result'|'any';
 type Phrase={text:string,domain:Domain,words:string[],meaning:string};
@@ -61,12 +61,14 @@ function similarity(a:string,b:string){
   return .70*letters+.30*sounds;
 }
 const reserved=/\b(?:not|don't|dont|never|without|except|unless|if|instead|maybe|whether|why|what|when|should)\b/;
-function matchClause(line:string,phase:Phase|undefined):string|undefined{
+type FlightContext=Pick<Snapshot,'rival'|'warning'>;
+function matchClause(line:string,phase:Phase|undefined,flight?:FlightContext):string|undefined{
   const inputWords=line.split(' ');if(inputWords.length>6||reserved.test(line))return;
   const domain=phase==='hangar'?'bay':phase==='won'||phase==='lost'?'result':'flight';
   const ranked=new Map<string,{text:string,score:number}>();
   for(const phrase of phrases){
     if(phrase.domain!=='any'&&phrase.domain!==domain)continue;
+    if(flight?.rival&&['comet','cinderwing','vesper'].some(r=>r!==flight.rival&&phrase.words.includes(r)))continue;
     let words=inputWords;
     if(words.length===1&&phrase.words.length===2&&line.length>=6&&phrase.words[1].length>=3
       &&line.endsWith(phrase.words[1])&&!discharge.has(phrase.meaning)&&phrase.meaning!=='restart'){
@@ -77,20 +79,31 @@ function matchClause(line:string,phase:Phase|undefined):string|undefined{
     // Replaying a finished round is deliberate. Require the action-bearing word.
     if(phrase.domain==='result'&&words[0]!==phrase.words[0])continue;
     const scores=phrase.words.map((word,i)=>similarity(words[i],word));
+    const score=scores.reduce((sum,v)=>sum+v,0)/scores.length;
+    if(score<.60)continue;
     if(words.length===1){
       if(line.length<4||scores[0]<.90)continue;
-    }else if(!scores.includes(1)||Math.min(...scores)<.54)continue;
-    const score=scores.reduce((sum,v)=>sum+v,0)/scores.length;
+    }else{
+      // Short qualifiers such as "up" and "off" must agree. Never discard a
+      // word to make an unrelated sentence look like a command.
+      if(scores.some((v,i)=>v<.40||(phrase.words[i].length<=3&&v!==1)))continue;
+      if(discharge.has(phrase.meaning)&&scores[scores.length-1]<.68)continue;
+      if(!scores.includes(1)&&Math.min(...scores)<.66)continue;
+    }
+    const contextBonus=(flight?.warning&&phrase.meaning==='shield')||
+      (flight?.rival&&phrase.words.includes(flight.rival))||phrase.domain==='bay' ? .045:0;
+    const evidence=score+contextBonus;
     const previous=ranked.get(phrase.meaning);
-    if(!previous||previous.score<score)ranked.set(phrase.meaning,{text:phrase.text,score});
+    if(!previous||previous.score<evidence)ranked.set(phrase.meaning,{text:phrase.text,score:evidence});
   }
   const [best,runnerUp]=Array.from(ranked.values()).sort((a,b)=>b.score-a.score);
   if(best&&best.score>=.77&&(!runnerUp||best.score-runnerUp.score>=.085))return best.text;
 }
-export function repairPilotSpeech(input:string,phase:Phase|undefined){
+export function repairPilotSpeech(input:string,phase:Phase|undefined,flight?:FlightContext){
   const raw=input.toLowerCase().replace(/[’‘]/g,"'").trim().replace(/[.!?]+$/,'')
     .replace(/^vector[,\s]+/,'').replace(/^please\s+|\s+please$/g,'');
   if(!raw||raw.length>220)return;
+  if(/^(?:(?:cyan|amber|violet|blue|orange|purple) )?(?:pulse(?: ray)?|(?:guided )?missile|energy blast|echo)$/.test(raw))return {feedback:'clarify'};
   const negative=raw.match(/^(?:don't|dont|do not|never)\s+(.+)$/);
   if(negative&&!/\b(and|then|but|instead)\b|[,;]/.test(negative[1])&&matchClause(negative[1],phase))return {feedback:'hold'};
   // "Hire Pulse" may be a bad recognition of "fire Pulse"; require clarification.
@@ -103,7 +116,7 @@ export function repairPilotSpeech(input:string,phase:Phase|undefined){
   if(clauses.length>3||clauses.some(s=>!s))return;
   let context=phase,changed=false;
   const repaired=clauses.map(clause=>{
-    const found=matchClause(clause,context)??clause;
+    const found=matchClause(clause,context,flight)??clause;
     if(found!==clause)changed=true;
     if(['blast off','lift off','take off','launch the suit'].includes(found))context='launch';
     return found;

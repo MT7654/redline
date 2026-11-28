@@ -14,7 +14,7 @@ export type Weapon=Attack|'echo';
 const isAttack=(value:unknown):value is Attack=>typeof value==='string'&&Object.hasOwn(attacks,value);
 export type Snapshot = {roundId:number, lastSpeaker:string|null, selected:string|null, phase?:Phase, targets?:Target[],
   following?:Target|null, locked?:Target[], leftmost?:Target, rightmost?:Target, speed?:Speed, weapon?:Weapon, exposed?:boolean, paused?:boolean,
-  rival?:string,colors?:Record<Attack,AttackColor>,lastControl?:Action|null, referent?:Target|null};
+  rival?:string,warning?:boolean,colors?:Record<Attack,AttackColor>,lastControl?:Action|null, referent?:Target|null};
 export type CommandResult = {ok:boolean,reason?:string,results?:{ok:boolean,message:string}[]};
 export const speedLevels: Speed[] = ['hover','slow','cruise','boost'];
 
@@ -52,7 +52,7 @@ export class Game {
   private shot:{at:number,target:Target,weapon:Attack,aim:number}|null=null;
   onEvent: (name:string,target?:Target)=>void=()=>{};
   emit(name:string,target?:Target){this.event=name;this.lastEventTime=this.clock;this.onEvent(name,target)}
-  snapshot():Snapshot{return {rival:this.rival.id,roundId:this.roundId,selected:this.selected,lastSpeaker:this.lastSpeaker,phase:this.phase,
+  snapshot():Snapshot{return {rival:this.rival.id,warning:this.warning,roundId:this.roundId,selected:this.selected,lastSpeaker:this.lastSpeaker,phase:this.phase,
     following:this.following,locked:[...this.locked],targets:this.exposedUntil>this.clock?['comet']:[...this.targets],speed:this.speed,
     weapon:this.weapon,colors:{...this.colors},exposed:this.exposedUntil>this.clock,paused:this.paused,lastControl:this.lastControl}}
   guidance(){
