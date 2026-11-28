@@ -2,13 +2,19 @@
 
 Enable the microphone and tell Vector when to launch. Fly the suit in your own words. Tag Comet with Pulse, scan the holograms with Echo, shield against ring impacts, then ask for a rematch. Ask Vector what to do next at any point.
 
+## How Redline uses Inworld
+
+**Pilot microphone.** When you enable the mic, the browser opens a WebRTC session with Inworld Realtime. Inworld's `inworld/inworld-stt-1` model streams the words it hears as you speak. Redline handles familiar controls locally and checks likely soundalikes against the current phase of flight. For a request like “put a bracket around every copy and cut the throttle to idle,” OpenAI interprets the Inworld transcript using the current suit state. The game validates each action before changing a lock, throttle setting or weapon. [Microphone session](src/voice.ts) · [Server-side authentication](server/worker.mjs) · [Command interpretation](src/intent.ts)
+
+**Copilot and rival voices.** We used Inworld's `inworld-tts-2` model to generate both characters' speech. Vector uses the **Fiona** voice for 49 short confirmations, warnings and status lines. When a lock succeeds, the game plays the matching confirmation immediately from a buffered recording. Comet uses the **Chip** voice for three rival radio calls. These recordings ship with the game, so replaying a round uses no additional speech-synthesis credits. [Vector generation script](scripts/render-copilot.mjs) · [Voice asset credits](ASSETS.md)
+
 ## Run
 
 Use Node 22.12+ or Node 24. Install with `npm ci`, start with `npm run dev`, and open the URL Vite prints. Microphone access needs localhost or HTTPS. The server reads `INWORLD_API_KEY` and `OPENAI_API_KEY` from the ignored repository-root `.env`. Sites uses private runtime secrets with the same names.
 
-Inworld Realtime transcribes the microphone. Common flight instructions take a local path. Other phrasing goes to OpenAI with a compact snapshot of the suit at the time of speaking. Only the game can execute a proposed action, subject to current targets, cooldowns, round and equipment. Marking all contacts acquires a group lock. A Pulse fires at the primary contact. An ordered scan and shot waits for Echo's return. **Dev input** uses the same interpreter for typed testing.
+Marking all contacts acquires a group lock. A Pulse fires at the primary contact. An ordered scan and shot waits for Echo's return. **Dev input** uses the same interpreter for typed testing.
 
-Vector reads the result through the voice mixer using locally buffered Inworld Fiona recordings. Comet speaks on a separate radio bus. Flight settings include individual levels, reduced motion and low graphics.
+Flight settings include separate voice and radio levels for Vector and Comet, reduced motion and low graphics.
 
 Completed transcripts also pass through a phase-aware soundalike check when exact controls do not match. For instance, the launch bay interprets “bas off” as “blast off”, and pursuit can recover “chase comment” as “chase Comet”. The visor shows the original and corrected words. A possible mishearing of the fire verb prompts for clarification. Run `node qa/speech-match.mjs` for the matching and near-miss cases.
 
