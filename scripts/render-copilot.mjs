@@ -39,7 +39,7 @@ const lines = {
   turn: 'Coming about.',
   pause: 'Flight suspended.',
   resume: 'Flight resumed.',
-  restart: 'Launch bay ready.',
+  restart: 'New round launched.',
   cooling: 'System recharging.',
   noTarget: 'Acquire a contact first.',
   clarify: 'Which flight control, pilot?',

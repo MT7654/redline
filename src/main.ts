@@ -49,6 +49,7 @@ game.onEvent=(event,target)=>{
   if(event==='warning'){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Warning')}
   if(event==='boss-awake'||(event==='arrival'&&game.rival.id!=='vesper')){sound.interruptSpeech();sound.speakFeedback(game.rival.id+'Acquired')}
   if(event==='win')sound.speakFeedback('huntWin');
+  if(event==='loss' && game.hull===0){sound.interruptSpeech();sound.speakFeedback('hull0')}
   if(event.startsWith('queued-'))sound.speakFeedback(event.slice(7));
   if(event==='restart'){sound.interruptRadio();display('radio','');display('heard','');display('status','')}
   const info:Record<string,string>={hit:game.rival.name+' · '+game.health+'/'+game.rival.hp+' HP',miss:'Hologram dispersed',blocked:game.rival.id==='vesper'?'Shell held · try Echo':'Hologram interference · use Echo',evaded:'Shot evaded',arrival:game.rival.id==='vesper'?'Unknown lifeform inbound':game.rival.name+' inbound · acquire target',save:'Shield absorbed impact',damage:'Hull struck',reveal:game.rival.id==='vesper'?'Core exposed':'Real Comet exposed'};
