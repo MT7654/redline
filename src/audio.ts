@@ -97,6 +97,8 @@ export class SuitAudio {
       case 'pulse': this.tone(2500,570,.035,'square',.09,0,.5);this.tone(840,93,.22,'sawtooth',.16,.018,.5);break;
       case 'hit': this.duck(.27);this.tone(1800,185,.10,'sawtooth',.25,0,-.12);this.tone(117,35,.4,'triangle',.38,.015);break;
       case 'miss': this.tone(840,260,.21,'sine',.09,0,.6);break;
+      case 'missile':this.tone(82,260,.24,'sawtooth',.11,0,.4);this.tone(240,58,.58,'triangle',.16,.08,-.35);break;
+      case 'blast':this.tone(130,930,.18,'sine',.20,0,.35);this.tone(410,48,.40,'triangle',.27,.16,.2);break;
       case 'echo': this.tone(290,440,.45,'sine',.23,0,-.6);this.tone(690,510,.61,'sine',.17,.14,.65);break;
       case 'warning': this.tone(480,570,.12,'square',.09,0,-.35);this.tone(480,570,.12,'square',.09,.21,-.35);break;
       case 'shield': this.tone(105,610,.27,'triangle',.18,0,-.4);this.tone(160,750,.24,'sine',.1,.065,.4);break;

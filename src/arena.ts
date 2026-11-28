@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { finishHardware, industrialReflection } from './hardware-finish';
-import { amber, cometModel, gauntlet, ice, mesh, metal } from './armour';
+import { AttackEffects, type AttackKind, type AttackColor } from './attack-fx';
+import { cometModel, gauntlet, mesh, metal } from './armour';
 import { FieldEffects, decoyOf } from './fields';
 import { shipyard, sky } from './shipyard';
 
@@ -8,8 +9,9 @@ export interface ArenaState {
   phase: string; elapsed: number; speed: 'hover'|'slow'|'cruise'|'boost';
   following?:boolean; followedIndex?:number; heading?:number; targets?:string[]; exposed?:boolean; shieldActive?:boolean; warning?:boolean; lane?:number; bank?:number; reducedMotion?:boolean; lowQuality?:boolean;
 }
-export type ArenaEffect = 'pulse'|'hit'|'brake'|'echo'|'shield'|'save'|'damage'|'win'|'miss';
-const UP=new T.Vector3(0,1,0);
+export type ArenaEffect = AttackKind|'hit'|'brake'|'echo'|'shield'|'save'|'damage'|'win'|'miss';
+const WORLD_UP=new T.Vector3(0,1,0);
+const angleDifference=(a:number,b:number)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const ease=(a:number,b:number,t:number)=>T.MathUtils.lerp(a,b,1-Math.exp(-t));
 export class Arena {
   readonly targets=Array.from({length:3},()=>({x:.5,y:.5,visible:false,direction:'right',behind:false}));
@@ -24,14 +26,19 @@ export class Arena {
   private echo=-100;private save=-100;private damage=-100;private win=-100;private split=-100;private pulseTarget=0;
   private guard=0;private ejection=new T.Vector3();private handPlate=new T.Group();
   private hands:T.Group[];
+  private orbit=0;private hullRadius=3.4;
+  private pilotOffset=new T.Vector3();private focus=new T.Vector3();
+  private contactTint=new T.MeshBasicMaterial({color:0x43edff,toneMapped:false});
+  private contactHot=new T.MeshBasicMaterial({color:0xc7ffff,toneMapped:false});
   private sun=new T.DirectionalLight(0xffdcaa,3);
-  private bolt=new T.Group();private pieces=new T.Group();
+  private attacks=new AttackEffects(this.world,this.gear);private pieces=new T.Group();
   private tmp=new T.Vector3();private start=new T.Vector3();private hitAt=new T.Vector3();
   private time=0; private running=0; private distance=0; private pace=0;
   private relativeDepth=0;private brakingFromBehind=false;
   private brake=-100; private fired=-100; private impact=-100; private pitch=0; private yaw=0; private bank=0;
   private previousPhase=''; private w=0;private h=0;private ratio=0;
-  constructor(private canvas:HTMLCanvasElement,blenderHull?:T.Group,glove?:T.Group,gantry?:T.Group){
+  constructor(private canvas:HTMLCanvasElement,blenderHull?:T.Group,glove?:T.Group,gantry?:T.Group,tagSkate?:T.Group){
+    if(tagSkate)this.attacks.useTagSkate(tagSkate);
     if(glove)finishHardware(glove);
     if(gantry)finishHardware(gantry);
     this.yard=shipyard(gantry);
@@ -51,6 +58,14 @@ export class Arena {
       });
     }
     this.comet=cometModel(blenderHull);
+    const hullBox=new T.Box3(),partBox=new T.Box3();
+    this.comet.ship.updateWorldMatrix(false,true);
+    this.comet.ship.traverse(part=>{
+      if(!(part instanceof T.Mesh)||part.material instanceof T.ShaderMaterial)return;
+      part.geometry.computeBoundingBox();
+      hullBox.union(partBox.copy(part.geometry.boundingBox!).applyMatrix4(part.matrixWorld));
+    });
+    this.hullRadius=Math.max(hullBox.min.length(),hullBox.max.length());
     this.decoys=[decoyOf(this.comet.ship),decoyOf(this.comet.ship)];
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.02;this.renderer.autoClear=false;
@@ -77,11 +92,9 @@ export class Arena {
     sky(this.world);this.world.add(this.yard.bay,this.yard.portal,this.yard.distant,this.yard.track,this.yard.cranes,this.comet.ship);
     this.world.add(...this.decoys.map(d=>d.ship));
     const hatch=mesh(this.handPlate,new T.BoxGeometry(.105,.12,.022),metal(0x9b8568,.29,.78),0,.08,0);hatch.rotation.x=-.09;this.handPlate.position.set(.10,.35,glove ? .240 : .285);this.hands[1].add(this.handPlate);
-    this.gear.add(...this.hands);this.world.add(this.bolt,this.pieces);
-    const pulse=mesh(this.bolt,new T.CylinderGeometry(.035,.095,1,7),ice);pulse.position.y=.5;
-    const core=mesh(this.bolt,new T.CylinderGeometry(.023,.032,1,6),new T.MeshBasicMaterial({color:0xffffff}));core.position.y=.5;
+    this.gear.add(...this.hands);this.world.add(this.pieces);
     for(let i=0;i<16;i++){
-      const a=mesh(this.pieces,new T.TorusGeometry(1.1+i%3*.19,.037,3,7,.28+i%3*.14),i%3?ice:amber);a.rotation.set(i*.37,i*.91,i*.72);
+      const a=mesh(this.pieces,new T.TorusGeometry(1.1+i%3*.19,.037,3,7,.28+i%3*.14),i%3?this.contactTint:this.contactHot);a.rotation.set(i*.37,i*.91,i*.72);
     }
   }
   async prepareFlight(){
@@ -92,22 +105,26 @@ export class Arena {
     try{await this.renderer.compileAsync(this.world,this.view)}
     finally{this.yard.bay.visible=true}
   }
-  effect(type:ArenaEffect,target=0){
+  effect(type:ArenaEffect,target=0,color?:AttackColor){
     if(type==='echo')this.echo=this.time;
     if(type==='save')this.save=this.time;
     if(type==='damage')this.damage=this.time;
     if(type==='win'){this.win=this.time;this.ejection.copy(this.comet.ship.position);}
+    if(type==='hit'||(type==='miss'&&target>0)){
+      const tint=this.attacks.contact();this.contactTint.color.setHex(tint.tint);this.contactHot.color.setHex(tint.hot);
+    }
     if(type==='miss'&&target>0){this.realHit=false;this.hitAt.copy(this.decoys[target-1].ship.position);this.impact=this.time-.07;}
     if(type==='brake'){this.brake=this.time;this.brakingFromBehind=this.comet.ship.position.z>-6;}
-    if(type==='pulse'){
+    if(type==='pulse'||type==='missile'||type==='blast'){
       this.fired=this.time;this.pulseTarget=target;
-      this.start.set(.48,-.44,-1).unproject(this.view).sub(this.view.position).normalize().multiplyScalar(2.3).add(this.view.position);
+      this.start.set(.57,-.30,-1).unproject(this.view).sub(this.view.position).normalize().multiplyScalar(2.3).add(this.view.position);
+      this.attacks.launch(type,this.start,this.view,color);
     }
     if(type==='hit'){this.realHit=true;this.impact=this.time;this.hitAt.copy(this.comet.ship.position);}
   }
   render(s:ArenaState,dt:number){
     const hangar=s.phase.toLowerCase()==='hangar';
-    if(hangar&&this.previousPhase!==s.phase){this.running=this.distance=this.pace=this.yaw=this.bank=this.relativeDepth=0;this.brakingFromBehind=false;this.brake=this.fired=this.impact=-100;this.echo=this.save=this.damage=this.win=this.split=-100;this.view.position.set(0,0,0);}
+    if(hangar&&this.previousPhase!==s.phase){this.running=this.distance=this.pace=this.yaw=this.bank=this.relativeDepth=this.orbit=0;this.brakingFromBehind=false;this.brake=this.fired=this.impact=-100;this.echo=this.save=this.damage=this.win=this.split=-100;this.view.position.set(0,0,0);}
     if(s.phase==='split'&&this.previousPhase!=='split')this.split=this.time;
     this.previousPhase=s.phase;this.time+=dt;
     if(!hangar)this.running+=dt;
@@ -168,13 +185,33 @@ export class Arena {
     const tracked=s.followedIndex===1?this.decoys[0].ship:s.followedIndex===2?this.decoys[1].ship:ship;
     const keepContact=this.realHit&&recoil>=0&&recoil<.72;
     const tracking=(s.following||keepContact)&&!hangar;
-    const aim=tracking?Math.atan2(-tracked.position.x,-tracked.position.z):0;
-    const targetYaw=tracking?aim:(s.heading??0)-(s.bank??0)*.21;
-    const bearingError=Math.atan2(Math.sin(targetYaw-this.yaw),Math.cos(targetYaw-this.yaw));
-    this.yaw+=bearingError*(1-Math.exp(-dt*4.2));this.bank=ease(this.bank,-(s.bank??0)*.075*motion,dt*4.1);
-    this.pitch=ease(this.pitch,tracking?Math.atan2(tracked.position.y-this.view.position.y,Math.hypot(tracked.position.x,tracked.position.z))*.8:0,dt*4);
+    this.view.fov=ease(this.view.fov,56+this.pace*.29*motion,dt*4);
     this.view.position.y=ease(this.view.position.y,(s.lane??0)*2.4+liftoff*.45,dt*3.6);
-    this.view.rotation.set(this.pitch,this.yaw,this.bank,'YXZ');this.view.fov=ease(this.view.fov,56+this.pace*.29*motion,dt*4);this.view.updateProjectionMatrix();this.view.updateMatrixWorld();
+    this.bank=ease(this.bank,-(s.bank??0)*.075*motion,dt*4.1);
+    if(!hangar){
+      // When the pilot turns, orbit the engagement. Parallax and a full change
+      // of heading remain visible while the suit keeps Comet in the visor.
+      this.orbit=ease(this.orbit,s.heading??0,dt*2.6);
+      this.pilotOffset.set(-ship.position.x,0,-ship.position.z);
+      if(this.pilotOffset.lengthSq()<.001)this.pilotOffset.set(0,0,1);
+      const vTan=Math.tan(T.MathUtils.degToRad(this.view.fov*.5)),hTan=vTan*this.view.aspect;
+      const vertical=Math.atan(vTan*.72),horizontal=Math.atan(hTan*.81);
+      const minRange=this.hullRadius/Math.sin(Math.min(vertical,horizontal));
+      this.pilotOffset.applyAxisAngle(WORLD_UP,this.orbit).setLength(Math.max(minRange,this.pilotOffset.length()));
+      this.view.position.x=ship.position.x+this.pilotOffset.x;
+      this.view.position.z=ship.position.z+this.pilotOffset.z;
+      this.focus.copy(ship.position);
+      if(tracking&&tracked!==ship)this.focus.lerp(tracked.position,.63);
+      const realYaw=Math.atan2(this.pilotOffset.x,this.pilotOffset.z);
+      const realPitch=Math.atan2(ship.position.y-this.view.position.y,this.pilotOffset.length());
+      const hullAngle=Math.asin(Math.min(.99,this.hullRadius/this.view.position.distanceTo(ship.position)));
+      const targetYaw=tracking?Math.atan2(this.view.position.x-this.focus.x,this.view.position.z-this.focus.z):this.orbit-(s.bank??0)*.21;
+      const desiredPitch=tracking?Math.atan2(this.focus.y-this.view.position.y,Math.hypot(this.focus.x-this.view.position.x,this.focus.z-this.view.position.z))*.83:0;
+      this.yaw+=angleDifference(targetYaw,this.yaw)*(1-Math.exp(-dt*4.2));
+      this.yaw=realYaw+T.MathUtils.clamp(angleDifference(this.yaw,realYaw),-Math.max(0,horizontal-hullAngle),Math.max(0,horizontal-hullAngle));
+      this.pitch=T.MathUtils.clamp(ease(this.pitch,desiredPitch,dt*4),realPitch-Math.max(0,vertical-hullAngle),realPitch+Math.max(0,vertical-hullAngle));
+    }
+    this.view.rotation.set(this.pitch,this.yaw,this.bank,'YXZ');this.view.updateProjectionMatrix();this.view.updateMatrixWorld();
     this.targets.forEach((mark,i)=>{
       const model=i?this.decoys[i-1].ship:ship;
       this.tmp.copy(model.position).applyMatrix4(this.view.matrixWorldInverse);
@@ -200,8 +237,8 @@ export class Arena {
       g.scale.setScalar(.69);
     });
     this.sun.color.setHex(hangar?0xffbf7f:0xffe4c5);this.sun.intensity=.32+liftoff*1.14;
-    this.bolt.visible=shot>=0&&shot<.32;
-    if(this.bolt.visible){const p=shot/.32;this.tmp.copy(this.pulseTarget?this.decoys[this.pulseTarget-1].ship.position:ship.position).sub(this.start);const len=this.tmp.length();this.bolt.quaternion.setFromUnitVectors(UP,this.tmp.normalize());this.bolt.position.copy(this.start).addScaledVector(this.tmp,len*Math.max(0,p-.19));this.bolt.scale.y=len*Math.min(.19,p+.01);}
+    const aimed=this.pulseTarget?this.decoys[this.pulseTarget-1].ship:ship;
+    this.attacks.update(shot,recoil,aimed.position,this.hitAt,this.view,!!s.reducedMotion,w,h);
     this.pieces.visible=recoil>=0&&recoil<.79;
     if(this.pieces.visible){this.pieces.position.copy(this.hitAt);this.pieces.scale.setScalar(1+recoil*4);this.pieces.rotation.set(t,2*recoil,0);
       this.pieces.children.forEach((piece,i)=>{const a=i*2.4;piece.position.set(Math.sin(a)*recoil,Math.cos(a)*recoil,Math.sin(a*3)*recoil);piece.scale.setScalar(Math.max(.1,1-recoil));});}

@@ -15,8 +15,8 @@ type Hooks = IntentHooks & {
 };
 const options: Record<string, string[]> = {
   launch: [], speed: ['hover','slow','cruise','boost'], follow: ['comet','selected','last_rival_speaker','next','leftmost','rightmost','contact1','contact2','contact3'],
-  lock: ['comet','selected','last_rival_speaker','next','all','leftmost','rightmost','contact1','contact2','contact3'], brake: [], break: [], select: ['pulse','echo'],
-  fire: ['pulse','echo'], shield: [], lane: ['up','down'], bank: ['left','right'], turn: [],
+  lock: ['comet','selected','last_rival_speaker','next','all','leftmost','rightmost','contact1','contact2','contact3'], brake: [], break: [], select: ['pulse','missile','blast','echo'],
+  fire: ['pulse','missile','blast','echo'], color:['cyan','amber','violet'], shield: [], lane: ['up','down'], bank: ['left','right'], turn: [],
   status: [], help: [], pause: [], resume: [], restart: [],
 };
 const parameterSchema = {
@@ -27,9 +27,9 @@ const parameterSchema = {
 };
 const session = {
   type: 'realtime', model: 'openai/gpt-4o-mini', output_modalities: ['text'], max_output_tokens: 220,
-  instructions: "You are the pilot's concise arcade suit copilot. Recognize the pilot's latest spoken request. For controls, call pilot_command exactly once, ordering at most three actions as spoken. Blast off=launch; chase=follow; let him pass=brake; break away=break; switch targets=lock(next); one who spoke=last_rival_speaker; him=selected; follow Comet=follow(comet); the real one after Echo=comet; boost=speed(boost); turn around=turn; reveal=fire(echo); switch to Echo=select(echo); fire Pulse=fire(pulse); just fire=fire without arg. Again=restart. Never create a score or alter game state in dialogue. The rival's lines 'First flight?', 'Pick one.', 'Okay. Second flight?' are ambient radio: never perform an action for those lines. If the request is unclear, ask one short question. Do not invent controls.",
+  instructions: "You are the pilot's concise arcade suit copilot. Recognize the pilot's latest spoken request. For controls, call pilot_command exactly once, ordering at most three actions as spoken. Blast off=launch; chase=follow; let him pass=brake; break away=break; switch targets=lock(next); one who spoke=last_rival_speaker; him=selected; follow Comet=follow(comet); the real one after Echo=comet; boost=speed(boost); turn around=turn; reveal=fire(echo); switch to Echo=select(echo); fire Pulse=fire(pulse); just fire=fire without arg. Colored shots are select(weapon), color(cyan/amber/violet), fire(weapon). Blue=cyan, orange=amber, purple=violet. Again=restart. Never create a score or alter game state in dialogue. The rival's lines 'First flight?', 'Pick one.', 'Okay. Second flight?' are ambient radio: never perform an action for those lines. If the request is unclear, ask one short question. Do not invent controls.",
   audio: {input:{transcription:{model:'inworld/inworld-stt-1',language:'en',prompts:[
-    'Comet','Blast off','Full boost','Fire Pulse','Fire Echo','Shield up','Chase Comet','Lock onto Comet','Status',
+    'Comet','Blast off','Full boost','Fire Pulse','Fire Echo','Shield up','Chase Comet','Lock onto Comet','Status','guided missile','pulse ray','energy blast',
   ]},
     turn_detection:{type:'server_vad',threshold:.45,prefix_padding_ms:200,silence_duration_ms:300,create_response:false,interrupt_response:true}}},
   tools:[{type:'function',name:'pilot_command',description:'Apply up to three explicit flight controls in order. Use enumerated arguments only for the verbs that accept them.', parameters:parameterSchema}],

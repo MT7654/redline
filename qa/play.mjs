@@ -9,7 +9,8 @@ import {record} from './record.mjs';
 const mode=process.argv[2]??'first';
 const url=process.argv[3]??'http://127.0.0.1:4188';
 const label=process.argv[4]??mode;
-const copilot=mode==='voice-copilot'||mode==='voice-similarity';
+const palette=mode==='voice-palette',arsenal=mode==='voice-arsenal'||palette;
+const copilot=mode==='voice-copilot'||mode==='voice-similarity'||arsenal;
 const voice=mode==='voice'||copilot, first=mode==='first';
 const out=path.join('evidence',label);
 await mkdir(out,{recursive:true});
@@ -30,9 +31,18 @@ async function captureFlightEvents(){
   b.c.on('Runtime.bindingCalled',({name,payload})=>{
     if(name==='qaSceneShot'&&!timedShots.has(payload))timedShots.set(payload,image(payload));
   });
-  await b.evaluate(`window.addEventListener('redline-event',({detail})=>{
+  await b.evaluate(`window.qaRivalCues=[];window.qaAttackEvents=[];
+    window.addEventListener('redline-event',({detail})=>{
+    if(detail.event.startsWith('radio-'))window.qaRivalCues.push({id:detail.event.slice(6),t:performance.now()});
+    if(['pulse','missile','blast'].includes(detail.event)){
+      const s=window.redline.snapshot();
+      window.qaAttackEvents.push({id:detail.event,t:performance.now(),color:s.colors?.[detail.event],selected:s.selected,phase:s.phase});
+    }
     const capture=(name,ms)=>setTimeout(()=>window.qaSceneShot(name),ms);
     if(detail.event==='launch'){capture('02-launch',520);capture('03-flyby',2920);}
+    if(${arsenal}&&detail.event==='pulse')capture('pulse-ray',90);
+    if(${arsenal}&&detail.event==='missile')capture('missile-flight',220);
+    if(${arsenal}&&detail.event==='blast')capture('energy-blast',120);
     if(detail.event==='hit')capture('04-pulse-contact',125);
     if(detail.event==='reveal')capture('05-echo-reveal',100);
     if(detail.event==='save')capture('06-shield-impact',130);
@@ -77,7 +87,7 @@ try{
     await b.evaluate("if(!document.querySelector('#command').hidden)document.querySelector('#dev-toggle').click()");
   }
   if(!first){report.recordStartAt=await b.evaluate('performance.now()');stop=await record(b,path.join(out,'uncut-round.mp4'));filmStart=now();await delay(900);}
-  if(mode==='voice-similarity'){
+  if(mode==='voice-similarity'||arsenal){
     await input('nearLaunch','Bass off');
     await state(s=>s.phase==='launch'||s.phase==='pursuit',7000);
     await input('accelerate','Full boost');
@@ -101,7 +111,7 @@ try{
     await delay(900);
   }
   await state(s=>s.selected==='comet');
-  await at(11);await input('fire','Fire Pulse');await state(s=>s.tags===1);
+  await at(11);await input(arsenal?'ray':'fire',arsenal?'Fire a pulse ray':'Fire Pulse');await state(s=>s.tags===1);
   await delay(300);
   if(!first){
     await input('brake','Slow down and let him pass');
@@ -132,15 +142,23 @@ try{
       events.push({check:'spoken all contacts',before:single,after:group});
       await image('all-three-locks');
     }
+    if(arsenal){
+      await input('secondContact','Lock onto contact two');
+      await state(s=>s.selected==='decoy1');
+      await input(palette?'violetMissile':'missile',palette?'Fire a violet missile':'Fire a missile');
+      await state(s=>s.tags===1&&!s.targets.includes('decoy1'));
+    }
     await at(28);
     await input('echo','Fire Echo');await state(s=>s.exposedUntil>s.clock);
     await delay(300);
-    await at(32);await input('fire','Fire Pulse');
+    const finalShot=()=>palette?input('orangeBlast','Shoot an orange energy blast'):
+      arsenal?input('blast','Shoot an energy blast'):input('fire','Fire Pulse');
+    await at(32);await finalShot();
     try{await state(s=>s.phase==='won',6500);}catch(e){
       const s=await snapshot();if(s.phase!=='split')throw e;
       events.push({source:'game',event:'repeat-reveal-and-shot',at:s.elapsed});
       await input('echo','Fire Echo');await state(s=>s.exposedUntil>s.clock+.5);
-      await input('fire','Fire Pulse');await state(s=>s.phase==='won',10000);
+      await finalShot();await state(s=>s.phase==='won',10000);
     }
     await image('win');
     await at(40);await input('restart','Run it again');await state(s=>s.phase==='hangar'&&s.tags===0);
@@ -158,7 +176,7 @@ finally{
     const a=[...window.qaTimes].sort((x,y)=>x-y);const n=performance.getEntriesByType('navigation')[0];
     return {coldLoadMs:n?.loadEventEnd,frameCount:a.length,frameMs:{p50:a[Math.floor(a.length*.5)],p95:a[Math.floor(a.length*.95)]},dispatchToNextFrameMs:window.qaActionMs,
     providerEvents:window.qaProvider,voiceTimings:window.qaVad,voiceStates:window.qaStates,
-    copilotAudio:window.qaCopilot,final:window.redline?.snapshot?.()};
+    copilotAudio:window.qaCopilot,rivalAudio:window.qaRivalCues,attacks:window.qaAttackEvents,final:window.redline?.snapshot?.()};
   })()`).catch(()=>({})));
   await writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify({outcome:report.outcome,failure:report.failure,frameMs:report.frameMs,voiceStates:report.voiceStates,final:report.final,browserErrors:b.errors},null,2));

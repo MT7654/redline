@@ -10,7 +10,7 @@ function signal(file){
   const p=spawnSync(ffmpeg,['-v','error','-i',file,'-vn','-af','highpass=f=140,lowpass=f=1000','-ac','1','-ar',String(rate),'-f','f32le','pipe:1'],{windowsHide:true,maxBuffer:4000000});
   if(p.status!==0)throw Error('Audio decoding failed');return new Float32Array(Uint8Array.from(p.stdout).buffer);
 }
-const recorded=signal(path.join(dir,'uncut-round.mp4')),rows=[],copilotSamples=[];
+const recorded=signal(path.join(dir,'uncut-round.mp4')),rows=[],copilotSamples=[],rivalSamples=[];
 function correlate(reference,expectedStart){
   const width=Math.round(rate*.22);
   let bestEnergy=0,offset=0;
@@ -50,5 +50,14 @@ if(report.copilotAudio?.length){
     copilotSamples.push({id:cue.id,text:clip.text,voice:cue.voice,...correlate(reference,expectedStart)});
   }
 }
-await writeFile(path.join(dir,'audio-sync.json'),JSON.stringify({method:'Normalized cross-correlation on a 220 ms high-energy waveform segment from each pilot fixture and eligible copilot cue, compared to its original browser playback timestamp. Negative offset means the muxed audio appears earlier than expected.',rows,copilotSamples},null,2));
-console.log({rows,copilotSamples});
+for(const cue of report.rivalAudio??[]){
+  if(!['launch','split','win'].includes(cue.id))continue;
+  const clip=signal('public/audio/comet-'+cue.id+'.mp3');
+  const interruption=report.voiceTimings.find(e=>e.event==='local_onset'&&e.at>cue.t);
+  const available=interruption?Math.min(clip.length,Math.floor((interruption.at-cue.t)*rate/1000)):clip.length;
+  if(available<rate*.25)continue;
+  const expectedStart=Math.round((cue.t-report.recordStartAt)*rate/1000);
+  rivalSamples.push({id:cue.id,speaker:'Comet',...correlate(clip.subarray(0,available),expectedStart)});
+}
+await writeFile(path.join(dir,'audio-sync.json'),JSON.stringify({method:'Normalized cross-correlation on a 220 ms high-energy waveform segment from each pilot fixture and eligible Vector and Comet cue, compared to its original browser playback timestamp. Negative offset means the muxed audio appears earlier than expected.',rows,copilotSamples,rivalSamples},null,2));
+console.log({rows,copilotSamples,rivalSamples});

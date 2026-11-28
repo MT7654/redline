@@ -19,6 +19,10 @@ add('flight','lock','lock onto comet','lock on to comet','lock on comet','acquir
 add('flight','lock.all','lock onto all comets','lock into all comets','lock in to all comets','mark all contacts');
 add('flight','lock.next','switch targets','next target');
 add('flight','echo','fire echo','shoot echo');add('flight','pulse','fire pulse','shoot pulse');
+add('flight','missile','fire a missile','launch a missile','shoot a missile');
+add('flight','blast','fire an energy blast','shoot an energy blast');
+add('flight','pulse','fire a pulse ray','shoot a pulse ray');
+const discharge=new Set(['echo','pulse','missile','blast']);
 add('flight','select.echo','select echo','equip echo');add('flight','select.pulse','select pulse','equip pulse');
 add('any','status','systems check','report status','status');add('result','restart','run it again','another round');
 
@@ -59,11 +63,11 @@ function matchClause(line:string,phase:Phase|undefined):string|undefined{
     if(phrase.domain!=='any'&&phrase.domain!==domain)continue;
     let words=inputWords;
     if(words.length===1&&phrase.words.length===2&&line.length>=6&&phrase.words[1].length>=3
-      &&line.endsWith(phrase.words[1])&&!['pulse','echo','restart'].includes(phrase.meaning)){
+      &&line.endsWith(phrase.words[1])&&!discharge.has(phrase.meaning)&&phrase.meaning!=='restart'){
       words=[line.slice(0,-phrase.words[1].length),phrase.words[1]];
     }
     if(phrase.words.length!==words.length)continue;
-    if((phrase.meaning==='pulse'||phrase.meaning==='echo')&&words[0]!==phrase.words[0])continue;
+    if(discharge.has(phrase.meaning)&&words[0]!==phrase.words[0])continue;
     // Replaying a finished round is deliberate. Require the action-bearing word.
     if(phrase.domain==='result'&&words[0]!==phrase.words[0])continue;
     const scores=phrase.words.map((word,i)=>similarity(words[i],word));
@@ -84,7 +88,7 @@ export function repairPilotSpeech(input:string,phase:Phase|undefined){
   const negative=raw.match(/^(?:don't|dont|do not|never)\s+(.+)$/);
   if(negative&&!/\b(and|then|but|instead)\b|[,;]/.test(negative[1])&&matchClause(negative[1],phase))return {feedback:'hold'};
   // "Hire Pulse" may be a bad recognition of "fire Pulse"; require clarification.
-  if(/^\w+ (?:echo|pulse)$/.test(raw)){
+  if(/^\w+ (?:(?:a|an|the) )?(?:(?:cyan|amber|violet|blue|orange|purple) )?(?:echo|pulse(?: ray)?|(?:guided )?missile|(?:energy )?blast)$/.test(raw)){
     const verb=raw.split(' ')[0];
     if(verb!=='fire'&&verb!=='shoot'&&(distance(verb,'fire')===1||distance(verb,'shoot')===1))return {feedback:'clarify'};
   }

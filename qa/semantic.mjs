@@ -15,6 +15,8 @@ const cases=[
   ['Light up every return on my display and reverse our heading.',['lock.all','turn']],
   ['Without shooting, mark every transponder for me.',['lock.all']],
   ['Designate the pilot who radioed and sit on their tail.',['lock.last_rival_speaker','follow.selected'],null,{lastSpeaker:'contact2'}],
+  ['Send a purple guided missile at the blip I already have boxed.',['select.missile','color.violet','fire.missile'],null,{selected:'contact2'}],
+  ['Give the energy blast an orange glow. Hold your fire.',['select.blast','color.amber']],
 ];
 // A model may return the actual contact ID or the reference grounded in the
 // utterance snapshot. Compare the controls after resolving those references.

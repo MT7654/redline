@@ -42,7 +42,22 @@ try{
   resolvers.shift()({actions:[{verb:'follow',arg:'comet'}],source:'openai'});await delay(1);assert.equal(calls.length,5);
   assert.deepEqual(confirmationCues([{verb:'fire'}],{ok:false,results:[{ok:false,message:'Lock a target first'}]}),['noTarget']);
   assert.deepEqual(confirmationCues([{verb:'fire'},{verb:'fire'}],{ok:true,results:[{ok:true,message:'Echo away'},{ok:true,message:'Pulse queued for the Echo return'}]}),['echo']);
+  for(const weapon of ['missile','blast']){
+    const name=weapon==='blast'?'Energy blast':'Missile';
+    const firing={ok:true,message:name+' away'};
+    const result={ok:true,results:[{ok:true,message:name+' selected'},firing]};
+    assert.deepEqual(confirmationCues([{verb:'select',arg:weapon}],{ok:true,results:result.results.slice(0,1)}),[weapon+'Selected']);
+    assert.deepEqual(confirmationCues([{verb:'select',arg:weapon},{verb:'fire',arg:weapon}],result),[weapon]);
+    assert.deepEqual(confirmationCues([{verb:'fire'}],{ok:true,results:[firing]}),[weapon]);
+  }
   assert.deepEqual(confirmationCues([{verb:'status'}],{ok:true,results:[{ok:true,message:'split · 1/2 tags · hull 3'}]}),['hull3','tags1']);
+  for(const color of ['cyan','amber','violet']){
+    assert.deepEqual(confirmationCues([{verb:'color',arg:color}],{ok:true,results:[{ok:true,message:color}]}),[color]);
+  }
+  const coloredShot=[{verb:'select',arg:'blast'},{verb:'color',arg:'amber'},{verb:'fire'}];
+  const prepared=[{ok:true,message:'Energy blast selected'},{ok:true,message:'Amber selected'}];
+  assert.deepEqual(confirmationCues(coloredShot,{results:[...prepared,{ok:true,message:'Energy blast away'}]}),['blast']);
+  assert.deepEqual(confirmationCues(coloredShot,{results:[...prepared,{ok:false,message:'System recharging'}]}),['cooling']);
   let scheduled;
   const connect=()=>{},disconnect=()=>{},sources=[];
   const ctx={currentTime:0,decodeAudioData:async()=>({}),createBiquadFilter:()=>({type:'',frequency:{value:0},connect,disconnect}),

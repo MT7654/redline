@@ -17,11 +17,24 @@ const immediate: [RegExp,Action][] = [
   [/^(?:status|systems check|report status)$/, {verb:'status'}], [/^(?:help|what (?:now|next)|what should i do)$/, {verb:'help'}],
   [/^(?:run it again|again|restart|replay|rematch|another round)$/, {verb:'restart'}],
 ];
-function quickClause(line:string):Action|undefined {
+function quickClause(line:string):Action|Action[]|undefined {
   const text=line.replace(/^please | please$/g,'');
   for(const [pattern,action] of immediate)if(pattern.test(text))return {...action};
-  const weapon=text.match(/^(fire|shoot|select|equip|switch to) (?:a |the )?(pulse|echo)(?: missile)?$/);
-  if(weapon)return {verb:/fire|shoot/.test(weapon[1])?'fire':'select',arg:weapon[2]};
+  const colors:Record<string,string>={cyan:'cyan',blue:'cyan',amber:'amber',orange:'amber',violet:'violet',purple:'violet'};
+  const tint=text.match(/^(?:set (?:the )?colou?r to|change (?:the )?colou?r to|make it|switch colou?r to|colou?r) (cyan|blue|amber|orange|violet|purple)$/);
+  if(tint)return {verb:'color',arg:colors[tint[1]]};
+  const painted=text.match(/^(fire|shoot|launch|select|equip|switch to) (?:(?:a|an|the) )?(cyan|blue|amber|orange|violet|purple) ((?:guided )?missile|pulse(?: ray)?|(?:energy )?blast)$/);
+  if(painted){
+    const weapon=painted[3].includes('missile')?'missile':painted[3].includes('pulse')?'pulse':'blast';
+    const sequence:Action[]=[{verb:'select',arg:weapon},{verb:'color',arg:colors[painted[2]]}];
+    if(['fire','shoot','launch'].includes(painted[1]))sequence.push({verb:'fire',arg:weapon});
+    return sequence;
+  }
+  const weapon=text.match(/^(fire|shoot|launch|select|equip|switch to) (?:(?:a|an|the) )?(pulse(?: ray| missile)?|echo(?: missile)?|(?:guided )?missile|(?:energy )?blast)$/);
+  if(weapon){
+    const arg=weapon[2].startsWith('pulse')?'pulse':weapon[2].startsWith('echo')?'echo':weapon[2].endsWith('blast')?'blast':'missile';
+    return {verb:['fire','shoot','launch'].includes(weapon[1])?'fire':'select',arg};
+  }
   const steer=text.match(/^(?:bank|veer) (left|right)$/);
   if(steer)return {verb:'bank',arg:steer[1]};
   if(/^(climb|dive)$/.test(text))return {verb:'lane',arg:text==='climb'?'up':'down'};
@@ -40,8 +53,8 @@ export function quickPilotActions(input:string):Action[]{
     .replace(/\b(?:brake|slow down|ease off(?: the throttle)?)\s*,?\s*(?:and\s+)?let (?:him|comet) (?:pass|fly (?:past|by)|go by)\b/g,'brake');
   const clauses=text.split(/\s*(?:[,.;!?]+\s*(?:(?:and then|and|then)\s+)?|\s+(?:and then|then|and)\s+)\s*/).filter(Boolean);
   if(!clauses.length||clauses.length>3)return [];
-  const plan=clauses.map(quickClause);
-  return plan.every((step):step is Action=>!!step)?plan:[];
+  const plan=clauses.map(quickClause).flat();
+  return plan.length<=3&&plan.every((step):step is Action=>!!step)?plan:[];
 }
 export async function resolvePilotIntent(text:string,game:Game,context:Snapshot):Promise<PilotIntent>{
   const actions=quickPilotActions(text);

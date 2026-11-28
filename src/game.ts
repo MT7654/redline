@@ -2,9 +2,19 @@ export type Speed = 'hover' | 'slow' | 'cruise' | 'boost';
 export type Target = 'comet' | 'decoy1' | 'decoy2';
 export type Phase = 'hangar' | 'launch' | 'pursuit' | 'split' | 'ending' | 'won' | 'lost';
 export type Action = {verb:string, arg?:string};
+export const attacks={
+  pulse:{label:'Pulse ray',flight:.18,recharge:2},
+  missile:{label:'Missile',flight:.70,recharge:2.8},
+  blast:{label:'Energy blast',flight:.48,recharge:2.4},
+} as const;
+export type Attack=keyof typeof attacks;
+export const palette={cyan:'#66eaff',amber:'#ffad41',violet:'#c383ff'};
+export type AttackColor=keyof typeof palette;
+export type Weapon=Attack|'echo';
+const isAttack=(value:unknown):value is Attack=>typeof value==='string'&&Object.hasOwn(attacks,value);
 export type Snapshot = {roundId:number, lastSpeaker:string|null, selected:string|null, phase?:Phase, targets?:Target[],
-  following?:Target|null, locked?:Target[], leftmost?:Target, rightmost?:Target, speed?:Speed, weapon?:'echo'|'pulse', exposed?:boolean, paused?:boolean,
-  lastControl?:Action|null, referent?:Target|null};
+  following?:Target|null, locked?:Target[], leftmost?:Target, rightmost?:Target, speed?:Speed, weapon?:Weapon, exposed?:boolean, paused?:boolean,
+  colors?:Record<Attack,AttackColor>,lastControl?:Action|null, referent?:Target|null};
 export type CommandResult = {ok:boolean,reason?:string,results?:{ok:boolean,message:string}[]};
 export const speedLevels: Speed[] = ['hover','slow','cruise','boost'];
 
@@ -14,10 +24,11 @@ export class Game {
   selected:Target|null=null; following:Target|null=null; lastSpeaker:Target|null=null;
   locked:Target[]=[];
   private lastControl:Action|null=null;
-  weapon:'pulse'|'echo'='pulse'; pulseReady=0; echoReady=0; shieldReady=0; shieldUntil=0; exposedUntil=0;
+  weapon:Weapon='pulse'; pulseReady=0; echoReady=0; shieldReady=0; shieldUntil=0; exposedUntil=0;
+  colors:Record<Attack,AttackColor>={pulse:'cyan',missile:'amber',blast:'violet'};
   warning=false; event='ready'; lastEventTime=0;
   nextImpact=19; private echoAt=Infinity; private revealPending=false;
-  private pulseOnReturn=false;
+  private attackOnReturn:Attack|null=null;
   private scoreAt=Infinity; private ejectAt=Infinity; private splitRadioAt=Infinity;
   targets:Target[]=['comet'];
   private calls=new Map<string,CommandResult>();
@@ -26,14 +37,14 @@ export class Game {
   emit(name:string,target?:Target){this.event=name;this.lastEventTime=this.clock;this.onEvent(name,target)}
   snapshot():Snapshot{return {roundId:this.roundId,selected:this.selected,lastSpeaker:this.lastSpeaker,phase:this.phase,
     following:this.following,locked:[...this.locked],targets:this.exposedUntil>this.clock?['comet']:[...this.targets],speed:this.speed,
-    weapon:this.weapon,exposed:this.exposedUntil>this.clock,paused:this.paused,lastControl:this.lastControl}}
+    weapon:this.weapon,colors:{...this.colors},exposed:this.exposedUntil>this.clock,paused:this.paused,lastControl:this.lastControl}}
   guidance(){
     if(this.paused)return 'Resume flight when ready';
     if(this.phase==='hangar')return 'Launch to leave the bay';
     if(this.phase==='lost'||this.phase==='won')return 'Ready for another flight';
     if(this.warning)return 'Raise your shield before impact';
     if(this.phase==='split'&&this.clock>=this.exposedUntil)return 'Use Echo to identify the real Comet';
-    return this.selected?'Tag your target with Pulse':'Acquire a contact, then tag it with Pulse';
+    return this.selected?'Fire a missile, pulse ray or energy blast':'Acquire a contact, then fire';
   }
   commands(actions:Action[],id:string,context:Snapshot):CommandResult{
     if(context.roundId!==this.roundId)return {ok:false,reason:'Previous round'};
@@ -43,8 +54,9 @@ export class Game {
     const resolved={...context};
     let scanStarted=false;
     for(const action of actions){
-      const waitForEcho=scanStarted&&this.revealPending&&this.phase==='split'&&action.verb==='fire'&&action.arg==='pulse';
-      const result=waitForEcho?this.queuePulse():this.apply(action,resolved);
+      const weapon=action.arg??this.weapon;
+      const result=scanStarted&&this.revealPending&&this.phase==='split'&&action.verb==='fire'&&isAttack(weapon)
+        ?this.queueAttack(weapon):this.apply(action,resolved);
       results.push(result); if(!result.ok||action.verb==='restart')break;
       if(action.verb==='fire'&&this.weapon==='echo')scanStarted=true;
       if(action.verb==='lock'){resolved.selected=this.selected;resolved.referent=this.selected}
@@ -54,10 +66,10 @@ export class Game {
     const response={ok:results.every(r=>r.ok),results};
     this.calls.set(id,response);return response;
   }
-  private queuePulse(){
-    if(this.pulseReady>this.echoAt)return {ok:false,message:'Pulse recharging'};
-    this.pulseOnReturn=true;
-    return {ok:true,message:'Pulse queued for the Echo return'};
+  private queueAttack(weapon:Attack){
+    if(this.pulseReady>this.echoAt)return {ok:false,message:'Attack recharging'};
+    this.attackOnReturn=weapon;
+    return {ok:true,message:attacks[weapon].label+' queued for the Echo return'};
   }
   private apply(action:Action,context:Snapshot){
     const ok=(message:string)=>({ok:true,message}),fail=(message:string)=>({ok:false,message});
@@ -68,7 +80,8 @@ export class Game {
     if(verb==='restart'){
       if(this.phase!=='won'&&this.phase!=='lost')return fail('Finish the round first');
       const roundId=this.roundId+1, onEvent=this.onEvent;
-      Object.assign(this,new Game(),{roundId,onEvent});this.emit('restart');return ok('Launch bay ready');
+      const colors={...this.colors};
+      Object.assign(this,new Game(),{roundId,onEvent,colors});this.emit('restart');return ok('Launch bay ready');
     }
     if(verb==='pause'){this.paused=true;return ok('Flight paused')}
     if(verb==='resume'){this.paused=false;return ok('Flight resumed')}
@@ -76,6 +89,18 @@ export class Game {
     if(verb==='launch'){
       if(this.phase!=='hangar')return fail('Already in flight');
       this.phase='launch';this.speed='cruise';this.emit('launch');return ok('Launch authorised');
+    }
+    if(['hangar','launch','pursuit','split'].includes(this.phase)){
+      if(verb==='select'){
+        if(!isAttack(arg)&&arg!=='echo')return fail('Choose an attack or Echo');
+        this.attackOnReturn=null;this.weapon=arg;return ok(arg+' selected');
+      }
+      if(verb==='color'){
+        if(!arg||!Object.hasOwn(palette,arg))return fail('Choose cyan, amber or violet');
+        if(!isAttack(this.weapon))return fail('Select an attack to change its color');
+        this.colors[this.weapon]=arg as AttackColor;
+        return ok(attacks[this.weapon].label+' · '+arg);
+      }
     }
     if(!['launch','pursuit','split'].includes(this.phase))return fail(this.phase==='hangar'?'Launch to leave the bay':'Round complete');
     const visible=this.exposedUntil>this.clock?['comet' as Target]:this.targets;
@@ -107,14 +132,12 @@ export class Game {
       case 'bank':if(arg!=='left'&&arg!=='right')return fail('Choose left or right');
         this.bank=Math.max(-1,Math.min(1,this.bank+(arg==='left'?-1:1)));return ok('Flight path changed');
       case 'turn':this.heading+=Math.PI;this.following=null;return ok('Turning around');
-      case 'select':if(arg!=='pulse'&&arg!=='echo')return fail('Choose Pulse or Echo');
-        this.pulseOnReturn=false;this.weapon=arg;return ok(arg+' selected');
       case 'shield':
         if(this.clock<this.shieldReady)return fail('Shield recharging');
         this.shieldUntil=this.clock+3;this.shieldReady=this.clock+6;this.emit('shield');return ok('Shield up');
       case 'fire':
-        if(arg&&arg!=='pulse'&&arg!=='echo')return fail('Unknown weapon');
-        if(arg==='pulse'||arg==='echo')this.weapon=arg;
+        if(arg!==undefined&&!isAttack(arg)&&arg!=='echo')return fail('Unknown weapon');
+        if(arg!==undefined)this.weapon=arg;
         if(this.weapon==='echo'){
           if(this.clock<this.echoReady)return fail('Echo recharging');
           this.echoReady=this.clock+5;this.echoAt=this.clock+.65;this.revealPending=this.phase==='split';
@@ -122,10 +145,11 @@ export class Game {
         }
         const aimed=context.selected as Target|null;
         if(!aimed||!visible.includes(aimed)||!this.locked.includes(aimed))return fail('Lock a target first');
-        if(this.clock<this.pulseReady)return fail('Pulse recharging');
-        this.pulseOnReturn=false;this.pulseReady=this.clock+2;
-        this.shot={at:this.clock+0.32,target:aimed,valid:this.phase!=='split'||this.exposedUntil>this.clock+0.32};
-        this.emit('pulse',aimed);return ok('Pulse away');
+        if(this.clock<this.pulseReady)return fail('Attack recharging');
+        const spec=attacks[this.weapon],arrival=this.clock+spec.flight;
+        this.attackOnReturn=null;this.pulseReady=this.clock+spec.recharge;
+        this.shot={at:arrival,target:aimed,valid:this.phase!=='split'||this.exposedUntil>arrival};
+        this.emit(this.weapon,aimed);return ok(spec.label+' away');
       default:return fail('Unknown command');
     }
   }
@@ -164,10 +188,10 @@ export class Game {
       this.echoAt=Infinity;
       if(this.revealPending){
         this.revealPending=false;this.exposedUntil=this.clock+8;this.selected='comet';this.locked=['comet'];this.emit('reveal');
-        if(this.pulseOnReturn){
-          this.pulseOnReturn=false;
-          const result=this.apply({verb:'fire',arg:'pulse'},this.snapshot());
-          if(result.ok)this.emit('queued-pulse');
+        if(this.attackOnReturn){
+          const weapon=this.attackOnReturn;this.attackOnReturn=null;
+          const result=this.apply({verb:'fire',arg:weapon},this.snapshot());
+          if(result.ok)this.emit('queued-'+weapon);
         }
       }
     }

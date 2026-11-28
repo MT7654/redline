@@ -2,246 +2,281 @@
   "ready": {
     "text": "Vector online. Flight control is yours.",
     "offset": 0,
-    "duration": 2.5417916666666667
+    "duration": 3.1967083333333335
   },
   "launch": {
     "text": "Launch cleared.",
-    "offset": 2.5917916666666665,
-    "duration": 0.8923333333333333
+    "offset": 3.251708333333333,
+    "duration": 0.7282916666666667
   },
   "boost": {
     "text": "Full thrust.",
-    "offset": 3.534125,
-    "duration": 0.9506666666666667
+    "offset": 4.035,
+    "duration": 0.7091875
   },
   "cruise": {
     "text": "Cruise thrust.",
-    "offset": 4.534791666666667,
-    "duration": 0.9720833333333333
+    "offset": 4.7991875,
+    "duration": 0.7283958333333334
   },
   "slow": {
     "text": "Throttling back.",
-    "offset": 5.556875,
-    "duration": 0.9899583333333334
+    "offset": 5.582583333333333,
+    "duration": 0.8296041666666667
   },
   "hover": {
     "text": "Holding position.",
-    "offset": 6.5968333333333335,
-    "duration": 1.0148333333333333
+    "offset": 6.4671875,
+    "duration": 0.8476041666666667
   },
   "brake": {
     "text": "Braking. Letting him through.",
-    "offset": 7.661666666666667,
-    "duration": 1.811375
+    "offset": 7.369791666666667,
+    "duration": 1.1712916666666666
   },
   "lock": {
     "text": "Contact locked.",
-    "offset": 9.523041666666666,
-    "duration": 0.99625
+    "offset": 8.596083333333333,
+    "duration": 0.7006875
   },
   "lockAll": {
     "text": "All contacts locked.",
-    "offset": 10.569291666666667,
-    "duration": 1.1544166666666666
+    "offset": 9.351770833333333,
+    "duration": 0.8888958333333333
   },
   "follow": {
     "text": "On his tail.",
-    "offset": 11.773708333333333,
-    "duration": 0.8459166666666667
+    "offset": 10.295666666666667,
+    "duration": 0.7208125
   },
   "break": {
     "text": "Pursuit cancelled.",
-    "offset": 12.669625,
-    "duration": 1.1027083333333334
+    "offset": 11.071479166666666,
+    "duration": 0.8409166666666666
   },
   "pulse": {
     "text": "Pulse away.",
-    "offset": 13.822333333333333,
-    "duration": 0.722
+    "offset": 11.967395833333333,
+    "duration": 0.6118541666666667
   },
   "echo": {
     "text": "Echo away.",
-    "offset": 14.594333333333333,
-    "duration": 0.7689166666666667
+    "offset": 12.63425,
+    "duration": 0.6268958333333333
+  },
+  "missile": {
+    "text": "Missile away.",
+    "offset": 13.316145833333334,
+    "duration": 1.8363958333333332
+  },
+  "blast": {
+    "text": "Energy blast away.",
+    "offset": 15.207541666666666,
+    "duration": 0.94925
   },
   "shield": {
     "text": "Screen active.",
-    "offset": 15.41325,
-    "duration": 0.931
+    "offset": 16.211791666666667,
+    "duration": 0.805125
   },
   "pulseSelected": {
     "text": "Pulse selected.",
-    "offset": 16.39425,
-    "duration": 0.9346666666666666
+    "offset": 17.071916666666667,
+    "duration": 0.7942916666666666
   },
   "echoSelected": {
     "text": "Echo selected.",
-    "offset": 17.378916666666665,
-    "duration": 0.9557916666666667
+    "offset": 17.921208333333333,
+    "duration": 0.8617916666666666
+  },
+  "missileSelected": {
+    "text": "Missile selected.",
+    "offset": 18.838,
+    "duration": 0.9402708333333333
+  },
+  "blastSelected": {
+    "text": "Energy blast selected.",
+    "offset": 19.833270833333334,
+    "duration": 2.6570833333333335
+  },
+  "cyan": {
+    "text": "Color set to cyan.",
+    "offset": 22.545354166666666,
+    "duration": 1.0128541666666666
+  },
+  "amber": {
+    "text": "Amber selected.",
+    "offset": 23.613208333333333,
+    "duration": 0.8558125
+  },
+  "violet": {
+    "text": "Color set to violet.",
+    "offset": 24.524020833333335,
+    "duration": 1.0062291666666667
   },
   "climb": {
     "text": "Ascending.",
-    "offset": 18.384708333333332,
-    "duration": 0.6468333333333334
+    "offset": 25.58525,
+    "duration": 0.6155625
   },
   "dive": {
     "text": "Descending.",
-    "offset": 19.081541666666666,
-    "duration": 0.6498333333333334
+    "offset": 26.2558125,
+    "duration": 0.6047291666666667
   },
   "left": {
     "text": "Banking port.",
-    "offset": 19.781375,
-    "duration": 0.93
+    "offset": 26.915541666666666,
+    "duration": 0.7450416666666667
   },
   "right": {
     "text": "Banking starboard.",
-    "offset": 20.761375,
-    "duration": 1.087625
+    "offset": 27.715583333333335,
+    "duration": 0.844625
   },
   "turn": {
     "text": "Coming about.",
-    "offset": 21.899,
-    "duration": 0.8332916666666667
+    "offset": 28.61520833333333,
+    "duration": 0.6734791666666666
   },
   "pause": {
     "text": "Flight suspended.",
-    "offset": 22.782291666666666,
-    "duration": 1.069125
+    "offset": 29.3436875,
+    "duration": 0.8837916666666666
   },
   "resume": {
     "text": "Flight resumed.",
-    "offset": 23.901416666666666,
-    "duration": 0.9545
+    "offset": 30.28247916666667,
+    "duration": 0.7726041666666666
   },
   "restart": {
     "text": "Launch bay ready.",
-    "offset": 24.905916666666666,
-    "duration": 0.9692916666666667
+    "offset": 31.110083333333332,
+    "duration": 0.8011041666666666
   },
   "cooling": {
     "text": "System recharging.",
-    "offset": 25.925208333333334,
-    "duration": 1.15275
+    "offset": 31.9661875,
+    "duration": 0.913
   },
   "noTarget": {
     "text": "Acquire a contact first.",
-    "offset": 27.127958333333332,
-    "duration": 1.5009583333333334
+    "offset": 32.9341875,
+    "duration": 1.2836666666666667
   },
   "clarify": {
     "text": "Which flight control, pilot?",
-    "offset": 28.678916666666666,
-    "duration": 1.476
+    "offset": 34.27285416666667,
+    "duration": 3.1715625
   },
   "unsupported": {
     "text": "Outside suit capability.",
-    "offset": 30.204916666666666,
-    "duration": 1.5212083333333333
+    "offset": 37.49941666666667,
+    "duration": 1.2887916666666666
   },
   "unavailable": {
     "text": "Guidance link unavailable.",
-    "offset": 31.776125,
-    "duration": 1.4205416666666666
+    "offset": 38.84320833333334,
+    "duration": 1.2039375
   },
   "acknowledged": {
     "text": "Control confirmed.",
-    "offset": 33.24666666666667,
-    "duration": 1.1113333333333333
+    "offset": 40.10214583333333,
+    "duration": 0.934625
   },
   "wait": {
     "text": "Control unavailable right now.",
-    "offset": 34.408,
-    "duration": 1.656375
+    "offset": 41.091770833333335,
+    "duration": 1.2704166666666667
   },
   "split": {
     "text": "Multiple returns. Echo can resolve them.",
-    "offset": 36.114375,
-    "duration": 2.7475833333333335
+    "offset": 42.4171875,
+    "duration": 3.3387291666666665
   },
   "incoming": {
     "text": "Incoming ring. Defensive screen advised.",
-    "offset": 38.91195833333333,
-    "duration": 2.6346666666666665
+    "offset": 45.810916666666664,
+    "duration": 2.955125
   },
   "win": {
     "text": "Second tag confirmed.",
-    "offset": 41.596625,
-    "duration": 1.39025
+    "offset": 48.821041666666666,
+    "duration": 1.9934166666666666
   },
   "loss": {
     "text": "Returning to the bay.",
-    "offset": 43.036875,
-    "duration": 1.103
+    "offset": 50.869458333333334,
+    "duration": 1.4851041666666667
   },
   "pursuit": {
     "text": "Acquire Comet. Pulse needs a lock.",
-    "offset": 44.189875,
-    "duration": 2.32575
+    "offset": 52.4095625,
+    "duration": 1.8411875
   },
   "exposed": {
     "text": "Solid return. Pulse has a clear shot.",
-    "offset": 46.565625,
-    "duration": 2.4600416666666667
+    "offset": 54.30575,
+    "duration": 3.256125
   },
   "hull0": {
     "text": "Hull breached.",
-    "offset": 49.07566666666666,
-    "duration": 0.95725
+    "offset": 57.616875,
+    "duration": 0.7316666666666667
   },
   "hull1": {
     "text": "One hull segment.",
-    "offset": 50.08291666666667,
-    "duration": 1.213875
+    "offset": 58.40354166666667,
+    "duration": 0.9022291666666666
   },
   "hull2": {
     "text": "Two hull segments.",
-    "offset": 51.34679166666667,
-    "duration": 1.2041666666666666
+    "offset": 59.36077083333333,
+    "duration": 0.9701458333333334
   },
   "hull3": {
     "text": "Hull intact.",
-    "offset": 52.60095833333333,
-    "duration": 0.945875
+    "offset": 60.38591666666667,
+    "duration": 0.7071458333333334
   },
   "tags0": {
     "text": "Zero tags.",
-    "offset": 53.596833333333336,
-    "duration": 0.9561666666666667
+    "offset": 61.1480625,
+    "duration": 0.744875
   },
   "tags1": {
     "text": "One tag.",
-    "offset": 54.603,
-    "duration": 0.7014166666666667
+    "offset": 61.9479375,
+    "duration": 0.49964583333333334
   },
   "tags2": {
     "text": "Two tags.",
-    "offset": 55.354416666666665,
-    "duration": 0.8781666666666667
+    "offset": 62.502583333333334,
+    "duration": 0.6255416666666667
   },
   "hold": {
     "text": "Holding current settings.",
-    "offset": 56.282583333333335,
-    "duration": 1.4002083333333333
+    "offset": 63.183125,
+    "duration": 1.1067708333333333
   },
   "too_many": {
     "text": "Three controls per transmission.",
-    "offset": 57.732791666666664,
-    "duration": 1.6233333333333333
+    "offset": 64.34489583333334,
+    "duration": 1.3077708333333333
   },
   "bayHelp": {
     "text": "Say blast off when ready.",
-    "offset": 59.406125,
-    "duration": 1.4034583333333333
+    "offset": 65.70766666666667,
+    "duration": 1.0802708333333333
   },
   "pauseHelp": {
     "text": "Say resume to continue.",
-    "offset": 60.85958333333333,
-    "duration": 1.4969166666666667
+    "offset": 66.8429375,
+    "duration": 1.1071666666666666
   },
   "replayHelp": {
     "text": "Say again for another flight.",
-    "offset": 62.4065,
-    "duration": 1.48025
+    "offset": 68.00510416666667,
+    "duration": 1.2304375
   }
 }

@@ -24,6 +24,12 @@ $phrases = [ordered]@{
   nearLaunch = 'Bass off.'
   noLaunch = 'Do not blast off.'
   unrelated = 'Take the bus home.'
+  ray = 'Fire a pulse ray.'
+  missile = 'Fire a missile.'
+  blast = 'Shoot an energy blast.'
+  secondContact = 'Lock onto contact two.'
+  violetMissile = 'Fire a violet missile.'
+  orangeBlast = 'Shoot an orange energy blast.'
 }
 try {
   foreach ($entry in $phrases.GetEnumerator()) {

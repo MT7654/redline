@@ -2,7 +2,7 @@ import './style.css';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {Arena,type ArenaEffect} from './arena';
 import {SuitAudio} from './audio';
-import {Game,speedLevels,type Action,type Snapshot,type Target} from './game';
+import {Game,attacks,palette,type Attack,speedLevels,type Action,type Snapshot,type Target} from './game';
 import {PilotVoice} from './voice';
 import {quickPilotActions,resolvePilotIntent} from './intent';
 
@@ -13,10 +13,10 @@ motion.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let arena:Arena|undefined, sceneReady=false;
 async function assembleArena(){
   const loader=new GLTFLoader();
-  const [comet,gauntlet,gantry]=await Promise.all(['comet','gauntlet','dock-gantry'].map(name=>
+  const [comet,gauntlet,gantry,tagSkate]=await Promise.all(['comet','gauntlet','dock-gantry','tag-skate'].map(name=>
     loader.loadAsync('/models/'+name+'.glb').then(asset=>asset.scene).catch(()=>undefined)));
   try{
-    const cockpit=new Arena(el<HTMLCanvasElement>('arena'),comet,gauntlet,gantry);
+    const cockpit=new Arena(el<HTMLCanvasElement>('arena'),comet,gauntlet,gantry,tagSkate);
     await cockpit.prepareFlight().catch(()=>{});arena=cockpit;
   }
   catch{el('alert').textContent='WebGL unavailable. Enable hardware acceleration.'}
@@ -40,11 +40,11 @@ game.onEvent=(event,target)=>{
     const line=event.slice(6) as keyof typeof lines;
     sound.radio(line,()=>{game.lastSpeaker='comet';display('radio','COMET   /   “'+lines[line]+'”');radioEnd=performance.now()+2300});return;
   }
-  if(['pulse','hit','brake','echo','shield','save','damage','win','miss'].includes(event))
-    arena?.effect(event as ArenaEffect,target==='decoy1'?1:target==='decoy2'?2:0);
+  if(['pulse','missile','blast','hit','brake','echo','shield','save','damage','win','miss'].includes(event))
+    arena?.effect(event as ArenaEffect,target==='decoy1'?1:target==='decoy2'?2:0,Object.hasOwn(attacks,event)?game.colors[event as Attack]:undefined);
   sound.cue(event);
   if(event==='warning')sound.speakFeedback('incoming');
-  if(event==='queued-pulse')sound.speakFeedback('pulse');
+  if(event.startsWith('queued-'))sound.speakFeedback(event.slice(7));
   if(event==='restart'){sound.interruptRadio();display('radio','');display('heard','');display('status','')}
   const info:Record<string,string>={hit:'CONTACT  /  TAG '+game.tags+' OF 2',miss:'No tag',save:'Shield absorbed impact',damage:'Hull struck',reveal:'Real Comet exposed'};
   if(info[event]){display('status',info[event]);captionEnd=performance.now()+2600}
@@ -99,9 +99,12 @@ el('command').onsubmit=async e=>{
 };
 el('settings-btn').onclick=()=>el('settings').hidden=!el('settings').hidden;el('close-settings').onclick=()=>el('settings').hidden=true;
 for(const [bus,value] of Object.entries({engine:.6,impact:.75,radio:.92,voice:.8})){
-  const label=document.createElement('label');label.textContent=bus[0].toUpperCase()+bus.slice(1);
+  const label=document.createElement('label');label.textContent=bus==='radio'?'Comet radio':bus==='voice'?'Vector copilot':bus[0].toUpperCase()+bus.slice(1);
   const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='1';slider.step='.05';slider.value=String(value);slider.oninput=()=>sound.setVolume(bus as 'engine'|'impact'|'radio'|'voice',+slider.value);label.append(slider);el('levels').append(label);
 }
+const loadoutPicker=el<HTMLSelectElement>('loadout-picker'),colorPicker=el<HTMLSelectElement>('color-picker');
+loadoutPicker.onchange=()=>dispatch([{verb:'select',arg:loadoutPicker.value}],crypto.randomUUID(),pilotSnapshot());
+colorPicker.onchange=()=>dispatch([{verb:'color',arg:colorPicker.value}],crypto.randomUUID(),pilotSnapshot());
 const labels=Array.from({length:3},()=>{const div=document.createElement('div');div.className='target';div.append(document.createElement('b'));el('targets').append(div);return div});
 
 function draw(dt:number){
@@ -126,7 +129,13 @@ function draw(dt:number){
   el('visor').dataset.phase=p;el('intro').hidden=!hangar;el('result').hidden=!result;
   display('phase',game.paused?'FLIGHT PAUSED':({hangar:'LAUNCH BAY',launch:'LAUNCH',pursuit:'PURSUIT',split:'HOLOGRAM SPLIT',ending:'EJECTION',won:'ROUND COMPLETE',lost:'ROUND COMPLETE'})[p]);
   const left=Math.max(0,Math.ceil(90-game.elapsed));display('timer',(left>=60?'01':'00')+':'+String(left%60).padStart(2,'0'));display('hull','HULL '+'▰'.repeat(game.hull)+'▱'.repeat(3-game.hull));
-  display('throttle',game.speed.toUpperCase());el('bars').style.width=(8+speedLevels.indexOf(game.speed)*8)+'px';display('weapon',game.weapon.toUpperCase());
+  display('throttle',game.speed.toUpperCase());el('bars').style.width=(8+speedLevels.indexOf(game.speed)*8)+'px';display('weapon',game.weapon==='echo'?'ECHO':attacks[game.weapon].label.toUpperCase());
+  loadoutPicker.value=game.weapon;
+  loadoutPicker.disabled=game.paused||result||p==='ending';colorPicker.disabled=loadoutPicker.disabled||game.weapon==='echo';
+  const tint=game.weapon==='echo'?null:game.colors[game.weapon];
+  if(tint)colorPicker.value=tint;
+  el('tint').style.color=tint?palette[tint]:'';
+  display('tint',tint?tint.toUpperCase():'SCAN');
   const cd=(game.weapon==='echo'?game.echoReady:game.pulseReady)-game.clock;display('charge',cd>0?cd.toFixed(1)+' S':'READY');
   display('system',hangar?'SUIT ONLINE':game.tags+' / 2 TAGS');
   display('hints',game.paused?'Resume when ready':hangar?'Tell Vector when to launch':result?'Request another flight':game.guidance());

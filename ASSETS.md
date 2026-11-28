@@ -14,8 +14,16 @@ Redline serves its Blender-built gauntlet, Comet and transfer gantry as local GL
 | Pulse, Echo, shield and hull effects | `src/arena.ts`, `src/fields.ts`. World-space Pulse and Echo, visor-space armour and damage arcs. | Original reusable geometry, timing and materials. Created for Redline. |
 | Engines, suit feedback and warning audio | `src/audio.ts`. Synthesized with Web Audio at playback. | Original sound design for the game. |
 | Launch poster | `public/textures/launch-bay.webp`. | WebP conversion of the game-rendered cockpit at `evidence/hardware/01-hangar.png`. Uses the same Redline assets as the live scene. |
-| Vector copilot | `public/audio/vector.mp3`, `src/copilot-clips.json`. | 49 locally buffered Inworld Fiona lines recorded for this game. The offset table selects each response from the shared file. Provider use is subject to the applicable Inworld account terms. |
-| Comet radio | `public/audio/comet-launch.mp3`, `comet-split.mp3`, `comet-win.mp3`. MP3, 44.1 kHz. | Generated for Redline from the supplied dialogue with Inworld's Chip catalog voice and `inworld-tts-2`. Playback uses local files. Provider use is subject to the applicable Inworld account terms. |
+| Vector copilot | `public/audio/vector.mp3`, `src/copilot-clips.json`. Mono MP3, 48 kHz. | 56 Inworld Fiona lines, generated with `inworld-tts-2` in balanced delivery mode. Acting cues give urgent warnings, calm flight confirmations and celebratory lines distinct deliveries. The game plays each response from the buffered file. Provider use follows the applicable Inworld account terms. |
+| Comet radio | `public/audio/comet-launch.mp3`, `comet-split.mp3`, `comet-win.mp3`. Mono MP3, 48 kHz. | Three original takes of the supplied dialogue with Inworld's Chip catalog voice and `inworld-tts-2` in creative delivery mode. The direction moves from a dry opening question to a teasing challenge and a rueful concession. Provider use follows the applicable Inworld account terms. |
+
+## Reproducing the voices
+
+Install the locked dependencies with `npm ci` on Node 22.12 or later. Run `npm run audio:render` to generate takes using the repo-root `.env`. The renderer keeps lossless WAV takes in the machine's temporary directory and requests new synthesis only when the dialogue or synthesis settings change. Replaying the game uses the bundled MP3s. Inworld lists TTS 2 as its highest-quality model and documents how to steer its delivery. [Model catalog](https://docs.inworld.ai/tts/tts-models) · [Release notes](https://docs.inworld.ai/release-notes/tts)
+
+The renderer uses the pinned `ffmpeg-static` binary. It trims leading silence, applies short edge fades, retains the native sample rate and encodes each output once. It gives Vector a small presence lift at 2.6 kHz and Comet a narrower radio tone. Per-take gain targets −18 and −19 LUFS respectively, with a −2 dBTP peak ceiling before encoding.
+
+Run `npm run audio:check` to decode and inspect all 59 shipped cues and rebuild the stereo audition. Add `-- --transcribe` to send fourteen representative excerpts of the encoded audio to Inworld STT for an independent word check, including all four missile and energy blast lines, all three attack colors and all three Comet calls. [Hear the audition](evidence/inworld-quality/audition.mp3) · [Per-cue measurements](evidence/inworld-quality/report.json) · [Transcriptions](evidence/inworld-quality/transcription.json)
 
 ## Flight hardware inspection
 
@@ -46,4 +54,12 @@ The first encounter inspection found Comet could cross beyond the right edge and
 
 The muted contact sheet in `evidence/assets/muted-round.jpg` samples the automated local-controls round every two seconds. The doors open onto the track, both palm emitters turn toward the viewer during braking, three bodies diverge after contact, forearms move together at the shield catch, and Echo restores a single solid rival. Individual effect stills are in the local-controls evidence folder. This visual review used a development-input run. Voice and human playtest results are recorded separately.
 
-A separate 60-step-per-second browser renderer check in `evidence/assets/overtake.json` measured Comet 11.23 m behind the suit after sustained boost. The marker pointed right. After 2.8 seconds of braking he was 25.84 m ahead at 53.8% of the visor width. The subsequent Pulse contact landed at 49.9% width and 48.7% height. A second run tested pursuit from the behind-the-suit position.
+## Guided tag skate and attack effects
+
+The original Blender tag skate has a blunt rectangular scanner, ceramic service panels, machined collars and split swept fins. Its 35 editable parts are in `art/tag-skate.blend`. The game loads `public/models/tag-skate.glb`, one mesh with five material batches, 5,172 triangles and 280,924 bytes. Rebuild from the checkout with `blender --background --python art/build-tag-skate.py`.
+
+The skate follows a curved flight path and leaves a two-layer exhaust trail. The Pulse ray maintains its width in screen pixels. The energy blast forms at the gauntlet, accelerates with a rotating plasma surface, and releases two expanding shock rings. Each attack supports cyan, amber and violet for its emitter, flight effect and impact. The six local gameplay stills in `evidence/attacks/` show each default attack in flight and at contact. They were captured through the game's development input in Chrome.
+
+## In-flight camera inspection
+
+The camera turns through the engagement during a boost overtake and orbits Comet when the pilot changes heading. `qa/attack-framing.mjs` tested both viewport edges and the near plane against 2,338 unique opaque vertices of the loaded Blender hull. All 3,472 geometry samples across 44 maneuver and viewport combinations stayed in frame. The smallest measured silhouette was 67 CSS pixels wide and the nearest vertex was 6.84 scene units from the camera. The checks covered 1280×720, 1024×768, 390×844 and 844×390. The individual bounds are in `evidence/attacks/framing.json`.

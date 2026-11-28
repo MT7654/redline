@@ -1,15 +1,13 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { ff, measurePcm, wavRate } from './voice-media.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const require = createRequire(import.meta.url);
-const ffmpeg = require('ffmpeg-static');
-const voice = 'Fiona', model = 'inworld-tts-2', rate = 1.1;
+const modelId = 'inworld-tts-2';
+
 const lines = {
   ready: 'Vector online. Flight control is yours.',
   launch: 'Launch cleared.',
@@ -24,9 +22,16 @@ const lines = {
   break: 'Pursuit cancelled.',
   pulse: 'Pulse away.',
   echo: 'Echo away.',
+  missile: 'Missile away.',
+  blast: 'Energy blast away.',
   shield: 'Screen active.',
   pulseSelected: 'Pulse selected.',
   echoSelected: 'Echo selected.',
+  missileSelected: 'Missile selected.',
+  blastSelected: 'Energy blast selected.',
+  cyan: 'Color set to cyan.',
+  amber: 'Amber selected.',
+  violet: 'Color set to violet.',
   climb: 'Ascending.',
   dive: 'Descending.',
   left: 'Banking port.',
@@ -61,41 +66,102 @@ const lines = {
   pauseHelp: 'Say resume to continue.',
   replayHelp: 'Say again for another flight.',
 };
-if (!process.env.INWORLD_API_KEY) throw Error('Render from the repository with node --env-file=.env scripts/render-copilot.mjs');
-const cache = join(tmpdir(), 'redline-inworld-copilot-cache');
-await mkdir(cache,{recursive:true});
-const clips = {};
-const pcm = [];
-let offset = 0;
-for (const [id,text] of Object.entries(lines)) {
-  const hash = createHash('sha256').update(JSON.stringify({voice,model,rate,text})).digest('hex');
-  const path = join(cache,hash + '.mp3');
-  try { await readFile(path); } catch {
-    const response = await fetch('https://api.inworld.ai/tts/v1/voice',{
+const directions = {
+  ready: 'Warm, composed flight-deck welcome. A smile on the second sentence.',
+  incoming: 'Urgent and precise. Stress the first two words, then give the advice calmly.',
+  win: 'Quiet pride in the pilot. A small smile in the voice.',
+  loss: 'Reassuring after a hard landing. Settle the last word.',
+  clarify: 'Curious, patient copilot. Make the question sound genuinely helpful.',
+  split: 'Alert on the first sentence, certain and reassuring on the solution.',
+  exposed: 'Focused and quietly pleased. Crisp, helpful, conversational.',
+  missile: 'A flight controller confirms launch. Clearly pronounce missile, pause a beat, then away in a firm falling tone.',
+  blastSelected: 'An onboard pilot confirms a weapon setting. Speak deliberately and enunciate the final st in blast before saying selected.',
+};
+const radio = {
+  launch: { text: 'First flight?', direction: 'A rival exhibition pilot flies alongside. Ask with a dry smile, light and quick, as if the answer is obvious.' },
+  split: { text: 'Pick one.', direction: 'Teasing a friend during a close race. Challenge them under your breath, land gently on one.' },
+  win: { text: 'Okay. Second flight?', direction: 'Caught off guard by a worthy opponent. Concede okay quietly, pause, then ask the question with rueful amusement.' },
+};
+const defaultDirection = 'Brisk, poised onboard flight copilot. Speak directly to one pilot with clear consonants and a decisive falling cadence.';
+const cache = join(tmpdir(), 'redline-directed-voice-masters');
+const stage = await mkdtemp(join(tmpdir(),'redline-voice-render-'));
+await mkdir(cache, {recursive:true});
+
+async function take(id, text, character) {
+  const vector = character === 'Vector';
+  const direction = vector ? directions[id] || defaultDirection : radio[id].direction;
+  const request = {
+    text: '['+direction+'] '+text, voiceId: vector ? 'Fiona' : 'Chip', modelId,
+    deliveryMode: vector ? 'BALANCED' : 'CREATIVE',
+    audioConfig: {audioEncoding:'LINEAR16',speakingRate:['missile','blastSelected'].includes(id) ? .95 : vector ? 1.05 : 1.0},
+    applyTextNormalization:'ON',
+  };
+  const hash = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+  const path = join(cache,hash+'.wav');
+  let wav;
+  try { wav = await readFile(path); }
+  catch(e) {
+    if(e.code!=='ENOENT')throw e;
+    if(!process.env.INWORLD_API_KEY)throw Error('INWORLD_API_KEY is required for new voice takes.');
+    const response=await fetch('https://api.inworld.ai/tts/v1/voice',{
       method:'POST',headers:{Authorization:'Basic '+process.env.INWORLD_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({voiceId:voice,modelId:model,text,audioConfig:{audioEncoding:'MP3',sampleRateHertz:24000,speakingRate:rate}}),
-      signal:AbortSignal.timeout(25000),
+      body:JSON.stringify(request),signal:AbortSignal.timeout(35000),
     });
-    if(!response.ok)throw Error('Copilot synthesis returned HTTP '+response.status+' for '+id);
-    const body=await response.json(),audio=Buffer.from(body.audioContent,'base64');
-    if(audio.length < 500)throw Error('Missing audio for '+id);
-    await writeFile(path,audio);
+    if(!response.ok)throw Error('Inworld synthesis HTTP '+response.status+' on '+id);
+    const data=await response.json();
+    if(data.usage?.modelId && data.usage.modelId!==modelId)throw Error('Unexpected synthesis model.');
+    wav=Buffer.from(data.audioContent,'base64');
+    wavRate(wav);
+    const temp=join(stage,hash+'.wav');
+    await writeFile(temp,wav);
+    await rename(temp,path);
   }
-  const decoded=spawnSync(ffmpeg,['-loglevel','error','-i',path,'-f','s16le','-ar','24000','-ac','1','pipe:1'],{windowsHide:true});
-  if(decoded.status!==0)throw Error('Could not decode '+id);
-  const bytes=decoded.stdout;
-  let begin=0,end=bytes.length;
-  while(begin+1<end&&Math.abs(bytes.readInt16LE(begin))<100)begin+=2;
-  while(end>begin&&Math.abs(bytes.readInt16LE(end-2))<100)end-=2;
-  begin=Math.max(0,begin-576);end=Math.min(bytes.length,end+1920);
-  const speech=bytes.subarray(begin,end),samples=speech.length/2;
-  if(samples<1000)throw Error('Silent cue '+id);
-  clips[id]={text,offset:offset/24000,duration:samples/24000};
-  pcm.push(speech,Buffer.alloc(2400)); offset+=samples+1200;
+  const sampleRate=wavRate(wav);
+  const eq=vector?'highpass=f=75,equalizer=f=2600:t=q:w=0.9:g=1.2':'highpass=f=120,equalizer=f=1900:t=q:w=0.8:g=1.8,lowpass=f=9500';
+  const pcm=ff(['-i','pipe:0','-af',eq,'-ac','1','-f','s16le','pipe:1'],wav).stdout;
+  let first=0,last=pcm.length;
+  while(first+1<last&&Math.abs(pcm.readInt16LE(first))<48)first+=2;
+  while(last>first&&Math.abs(pcm.readInt16LE(last-2))<48)last-=2;
+  const lead=2*Math.round(.012*sampleRate),tail=2*Math.round(.075*sampleRate);
+  const speech=pcm.subarray(Math.max(0,first-lead),Math.min(pcm.length,last+tail));
+  const {lufs,truePeak}=measurePcm(speech,sampleRate);
+  const gain=10**(Math.min((vector?-18:-19)-lufs,-2-truePeak)/20);
+  const samples=speech.length/2,fade=Math.max(1,Math.round(.003*sampleRate));
+  for(let i=0;i<samples;i++){
+    const edge=Math.min(1,i/fade,(samples-1-i)/fade);
+    speech.writeInt16LE(Math.max(-32768,Math.min(32767,Math.round(speech.readInt16LE(2*i)*gain*edge))),2*i);
+  }
+  return {speech,sampleRate};
 }
-const output=join(root,'public','audio','vector.mp3');
-await mkdir(dirname(output),{recursive:true});
-const encoded=spawnSync(ffmpeg,['-y','-loglevel','error','-f','s16le','-ar','24000','-ac','1','-i','pipe:0','-c:a','libmp3lame','-q:a','4',output],{input:Buffer.concat(pcm),windowsHide:true});
-if(encoded.status!==0)throw Error('Could not encode copilot bank');
-await writeFile(join(root,'src','copilot-clips.json'),JSON.stringify(clips,null,2)+'\n');
-console.log(Object.keys(clips).length+' Inworld '+voice+' clips, '+(offset/24000).toFixed(1)+' s in bank.');
+function encode(name,pcm,rate) {
+  ff(['-y','-f','s16le','-ar',String(rate),'-ac','1','-i','pipe:0','-c:a','libmp3lame','-q:a','1',
+    '-map_metadata','-1',join(stage,name)],pcm);
+}
+const clips={}, bank=[];
+let offset=0,bankRate=0;
+for(const [id,text] of Object.entries(lines)){
+  const {speech,sampleRate}=await take(id,text,'Vector');
+  if(bankRate && bankRate!==sampleRate)throw Error('Inconsistent sample rates in Vector bank.');
+  bankRate=sampleRate;
+  const n=speech.length/2,gap=Math.round(sampleRate*.055);
+  clips[id]={text,offset:offset/sampleRate,duration:n/sampleRate};
+  bank.push(speech,Buffer.alloc(gap*2));
+  offset+=n+gap;
+}
+encode('vector.mp3',Buffer.concat(bank),bankRate);
+for(const [id,{text}] of Object.entries(radio)){
+  const {speech,sampleRate}=await take(id,text,'Comet');
+  encode('comet-'+id+'.mp3',speech,sampleRate);
+}
+const names=['vector.mp3',...Object.keys(radio).map(id=>'comet-'+id+'.mp3')];
+const output=join(root,'public','audio');
+await mkdir(output,{recursive:true});
+for(const name of names){
+  await copyFile(join(stage,name),join(output,name+'.next'));
+  await rename(join(output,name+'.next'),join(output,name));
+  await unlink(join(stage,name));
+}
+await writeFile(join(root,'src','copilot-clips.json.next'),JSON.stringify(clips,null,2)+'\n');
+await rename(join(root,'src','copilot-clips.json.next'),join(root,'src','copilot-clips.json'));
+await rmdir(stage);
+console.log('Rendered '+Object.keys(clips).length+' Fiona confirmations at '+bankRate+' Hz and '+Object.keys(radio).length+' Chip radio cues.');

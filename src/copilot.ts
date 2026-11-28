@@ -2,6 +2,17 @@ import clips from './copilot-clips.json';
 import type { PilotAction } from './voice';
 
 type CueId = keyof typeof clips;
+const weaponCues = {
+  pulse: { selected: 'pulseSelected', fired: 'pulse' },
+  echo: { selected: 'echoSelected', fired: 'echo' },
+  missile: { selected: 'missileSelected', fired: 'missile' },
+  blast: { selected: 'blastSelected', fired: 'blast' },
+} as const;
+
+function weaponConfirmation(arg: string | undefined, message: string, event: 'selected' | 'fired'): CueId {
+  const weapon = (arg?.match(/^(pulse|echo|missile|blast)$/i) || message.match(/\b(pulse|echo|missile|blast)\b/i))?.[1].toLowerCase();
+  return weapon ? weaponCues[weapon as keyof typeof weaponCues][event] : 'acknowledged';
+}
 type Result = { ok?: boolean; reason?: string; results?: { ok: boolean; message: string }[] };
 const history: {text:string; until:number}[] = [];
 const controls: Record<string,CueId> = {
@@ -31,6 +42,10 @@ export function confirmationCues(actions:PilotAction[], raw:unknown,phase?:strin
   for(const [i,step] of (result.results||[]).entries()){
     const action=actions[i]; if(!action)break;
     if(!step.ok){out.push(issue(step.message));break;}
+    if(action.verb==='select' || action.verb==='color'){
+      const next=actions.slice(i+1).find(later=>later.verb!=='select' && later.verb!=='color');
+      if(next?.verb==='fire')continue;
+    }
     const arg=action.arg;
     switch(action.verb){
       case 'help':{
@@ -50,8 +65,9 @@ export function confirmationCues(actions:PilotAction[], raw:unknown,phase?:strin
       }
       case 'speed':out.push(arg && ['boost','cruise','slow','hover'].includes(arg)?arg as CueId:'acknowledged');break;
       case 'lock':out.push(arg==='all' && !/\b1 contact\b/i.test(step.message)?'lockAll':'lock');break;
-      case 'select':out.push(arg==='echo'?'echoSelected':'pulseSelected');break;
-      case 'fire':if(!/queued/i.test(step.message))out.push(/echo/i.test(step.message)?'echo':'pulse');break;
+      case 'color':out.push(arg==='cyan' || arg==='amber' || arg==='violet' ? arg : 'acknowledged');break;
+      case 'select':out.push(weaponConfirmation(arg,step.message,'selected'));break;
+      case 'fire':if(!/queued/i.test(step.message))out.push(weaponConfirmation(arg,step.message,'fired'));break;
       case 'lane':out.push(arg==='up'?'climb':'dive');break;
       case 'bank':out.push(arg==='left'?'left':'right');break;
       default:out.push(controls[action.verb]??'acknowledged');
