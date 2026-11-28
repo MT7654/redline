@@ -134,7 +134,7 @@ function draw(dt:number){
   bossHud.hidden=game.rival.id!=='vesper'||result||p==='ending';
   if(!bossHud.hidden){
     display('boss-hp','▰'.repeat(game.health)+'▱'.repeat(5-game.health)+' '+game.health+'/5');
-    display('boss-condition',({entrance:'APPROACHING',armored:'ARMORED',charging:'ORB CHARGING',exposed:'CORE EXPOSED',defeated:'DEFEATED'})[game.bossState]);
+    display('boss-condition',({entrance:'APPROACHING',armored:'ARMORED',charging:'ORB CHARGING',exposed:'CORE EXPOSED / '+game.exposureRemaining.toFixed(1)+' S',defeated:'DEFEATED'})[game.bossState]);
     display('boss-lock',game.locked.length?'LOCKED':'ACQUIRE');
     bossHud.dataset.state=game.bossState;
   }
@@ -153,7 +153,7 @@ function draw(dt:number){
   const cd=(game.weapon==='echo'?game.echoReady:game.pulseReady)-game.clock;display('charge',cd>0?cd.toFixed(1)+' S':'READY');
   display('system',hangar?'SUIT ONLINE':game.defeated+' / 3 RIVALS');
   display('hints',game.paused?'Resume when ready':hangar?'Tell Vector when to launch':result?'Request another flight':game.guidance());
-  if(arena)display('alert',game.shieldUntil>game.clock?'SHIELD ACTIVE':game.warning?game.rival.attack.toUpperCase()+' · GUARD NOW / '+Math.max(0,game.nextImpact-game.elapsed).toFixed(1)+' S':game.exposedUntil>game.clock?'EXPOSED  /  '+(game.exposedUntil-game.clock).toFixed(1)+' S':'');
+  if(arena)display('alert',game.shieldUntil>game.clock?'SHIELD ACTIVE':game.warning?game.rival.attack.toUpperCase()+' · GUARD NOW / '+Math.max(0,game.nextImpact-game.elapsed).toFixed(1)+' S':game.exposureRemaining>0?'EXPOSED  /  '+game.exposureRemaining.toFixed(1)+' S':'');
   if(result){display('outcome',p==='won'?'Sector clear.':'Flight ended.');display('score',game.defeated+'/3 rivals   ·   '+game.tags+' damage   ·   '+game.elapsed.toFixed(1)+'s   ·   '+game.shieldSaves+' shield saves')}
   if(performance.now()>radioEnd)display('radio','');if(performance.now()>captionEnd)display('status','');
 }

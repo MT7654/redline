@@ -29,11 +29,15 @@ export class Game {
   private woundedAt=-Infinity;private bossAnnounced=false;
   get bossAge(){return this.clock-this.stageStart}
   get woundAge(){return this.clock-this.woundedAt}
+  get exposureRemaining(){
+    const until=this.rival.id==='vesper'?Math.max(this.exposedUntil,this.recoverUntil):this.exposedUntil;
+    return Math.max(0,until-this.clock);
+  }
   get bossWounded(){return this.rival.id==='vesper'&&this.health<=2}
   get bossState():'entrance'|'armored'|'charging'|'exposed'|'defeated'{
     if(this.rival.id!=='vesper')return 'armored';
     if(!this.health)return 'defeated';
-    if(this.exposedUntil>this.clock||this.recoverUntil>this.clock)return 'exposed';
+    if(this.exposureRemaining>0)return 'exposed';
     if(this.warning)return 'charging';
     return this.bossAge<1.8?'entrance':'armored';
   }
@@ -73,7 +77,8 @@ export class Game {
     if(this.paused)return 'Resume flight when ready';
     if(this.phase==='hangar')return 'Launch to leave the bay';
     if(this.phase==='lost'||this.phase==='won')return 'Ready for another flight';
-    if(this.warning)return 'Raise your shield before impact';
+    if(this.phase==='ending')return 'Sector clear · all rivals defeated';
+    if(this.warning)return this.shieldUntil>this.clock?'Shield up · awaiting impact':'Raise your shield before impact';
     if(this.phase==='split'&&this.targets.length>1&&this.clock>=this.exposedUntil)return 'Use Echo or lock all contacts and fire missiles';
     if(this.shellClosed)return 'Echo opens the shell · guard the gravity orb';
     if(this.maneuver==='evade')return 'Rival evading · wait for the opening';
