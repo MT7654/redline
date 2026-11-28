@@ -20,6 +20,20 @@ try{
     feedback:text=>notifications.push(text),
   },()=>connected);
   const turn=()=>({snapshot:{...state},onset:performance.now(),end:performance.now(),transcript:''});
+  const quickCalls=[];
+  let lockState={roundId:1,selected:null,lastSpeaker:null};
+  const streaming=new SpokenIntents({snapshot:()=>lockState,quickActions:quickPilotActions,heard:()=>{},
+    command:(steps,id,context)=>{quickCalls.push({steps,context});if(steps[0].verb==='lock')lockState={...lockState,selected:'comet'};return {ok:true}}},()=>true);
+  const compound=turn();
+  streaming.partial('group',compound,'Lock into all comets.');await delay(55);streaming.onLocalSilence();
+  streaming.final('group',compound,'Lock into all comets, then fire pulse.');
+  assert.deepEqual(quickCalls.map(row=>row.steps[0].verb),['lock','fire']);
+  assert.equal(quickCalls[1].context.selected,'comet');
+  const aimed={...turn(),snapshot:{...lockState,phase:'pursuit',locked:['comet']}};
+  streaming.partial('aimed',aimed,'Fire Pulse.');await delay(120);streaming.onLocalSilence(120);
+  assert.equal(quickCalls.length,2);
+  streaming.onLocalSilence(210);streaming.final('aimed',aimed,'Fire Pulse.');
+  assert.equal(quickCalls.length,3);assert.deepEqual(quickCalls.at(-1).steps,[{verb:'fire',arg:'pulse'}]);
   const shield=turn();
   turns.partial('s',shield,'Shield');turns.onLocalSilence();assert.equal(calls.length,0);
   turns.partial('s',shield,'Shield up.');await delay(165);turns.onLocalSilence();

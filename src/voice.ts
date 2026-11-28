@@ -103,14 +103,14 @@ export class PilotVoice {
             this.hooks.speech?.(true);
           }
           quietSince = now;
-        } else if (now - quietSince > 200 && quietSince) {
+        } else if (now - quietSince > 100 && quietSince) {
           if(talking){
             talking = false; this.hooks.speech?.(false);
             window.dispatchEvent(new CustomEvent('redline-voice-timing',{detail:{event:'local_end',at:quietSince}}));
           }
-          intents?.onLocalSilence();
+          intents?.onLocalSilence(now-quietSince);
         }
-      }, 32);
+      }, 16);
       const iceResponse = await fetch('/api/voice/ice',{ method:'POST',cache:'no-store', signal:AbortSignal.timeout(12000) });
       if (!iceResponse.ok) throw new Error('Inworld radio unavailable ('+iceResponse.status+').');
       const {iceServers} = await iceResponse.json();

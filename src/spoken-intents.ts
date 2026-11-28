@@ -14,9 +14,15 @@ type Hooks = IntentHooks & {
 };
 export type SpeechTurn = {
   snapshot:VoiceSnapshot; onset:number; end:number; transcript:string;
-  partial?:string; changedAt?:number; early?:PilotAction[]; complete?:boolean;
+  partial?:string; changedAt?:number; early?:PilotAction[]; complete?:boolean; afterEarly?:VoiceSnapshot;
 };
-const rapidPhrase = /^(?:status|systems check|guard status|guard up|shield(?:s)? up|raise (?:my |the )?(?:guard|shields?)|full boost|full throttle|slow down|hover|brake|pause|(?:chase|follow) (?:comet|cinderwing|vesper)|lock (?:on ?to|on) (?:comet|cinderwing|vesper))(?:[.!])?$/i;
+// Bare "shield" can still grow into "shield status".
+const streamingVerbs=new Set(['speed','brake','pause','resume','lock','follow','bank','lane','status','guardStatus']);
+function streamable(action:PilotAction,text:string){
+  if(action.verb==='shield')return /^(?:guard up|guard now|shields? up|raise (?:my |the )?(?:guard|shields?)|brace for impact|block (?:it|that))\b/i.test(text);
+  if(action.verb==='launch')return /^(?:blast off|take off|lift off)[.!]?$/i.test(text);
+  return streamingVerbs.has(action.verb);
+}
 const controls = (actions:PilotAction[]|undefined) => actions?.length && actions.length<=3 && actions.every(a=>a && a.verb!=='unknown') ? actions : [];
 function sameCommand(a:PilotAction,b:PilotAction) { return a.verb===b.verb && a.arg===b.arg; }
 
@@ -49,19 +55,29 @@ export class SpokenIntents {
     if(this.applicable(turn))this.hooks.heard(cleanPilotTranscript(delta,turn.onset));
     this.activePartial={item,turn};
   }
-  onLocalSilence() {
+  onLocalSilence(quietMs=0) {
     const candidate=this.activePartial;
     if(!candidate || this.pending || !this.hooks.quickActions)return;
     const {item,turn}=candidate;
-    if(turn.early || turn.complete || performance.now()-(turn.changedAt??Infinity)<100 || !this.applicable(turn))return;
+    if(turn.early || turn.complete || performance.now()-(turn.changedAt??Infinity)<40 || !this.applicable(turn))return;
     const text=cleanPilotTranscript(turn.partial||'',turn.onset);
-    if(!rapidPhrase.test(text))return;
     const actions=controls(this.hooks.quickActions(text));
     if(actions.length!==1)return;
+    const action=actions[0];
+    if(action.verb==='fire'){
+      // Require a sentence-ended, explicitly named attack and an existing lock.
+      // Bare fire, soundalikes and revised or unfinished wording use the final.
+      const s=turn.snapshot;
+      if(quietMs<180||performance.now()-(turn.changedAt??Infinity)<100||
+        !/^(?:fire|shoot|launch) (?:an? |the )?(?:pulse(?: ray)?|(?:guided )?missile|energy blast)[.!]$/i.test(text)||
+        !s.selected||!s.locked?.some(target=>target===s.selected)||
+        !['pursuit','split'].includes(s.phase??'')||s.paused)return;
+    }else if(!streamable(action,text))return;
     turn.transcript=text;turn.early=actions;
     this.activePartial=undefined;
     window.dispatchEvent(new CustomEvent('redline-voice-timing',{detail:{event:'stable_partial',itemId:item,at:performance.now()}}));
     this.dispatch(item,turn,actions,'quick-stream','inworld-stt-quick');
+    turn.afterEarly=this.hooks.snapshot();
   }
   final(item:string,turn:SpeechTurn,text:string) {
     if(this.finished.has(item))return;
@@ -82,6 +98,9 @@ export class SpokenIntents {
         if(!actions.length || !sameCommand(turn.early[0],actions[0]))return;
         actions=actions.slice(1);
         if(!actions.length)return;
+        if(turn.afterEarly&&['lock','follow'].includes(turn.early[0].verb)){
+          turn.snapshot={...turn.snapshot,selected:turn.afterEarly.selected,following:turn.afterEarly.following};
+        }
       }
       if(intent.correctedText)this.hooks.heard(turn.transcript+' → '+intent.correctedText);
       this.dispatch(item,turn,actions,intent.source==='phonetic'?'similarity-final':route,intent.source??'inworld-stt-interpreted',
